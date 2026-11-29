@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc,
-  collection, query, where, getDocs, addDoc, serverTimestamp, getDocFromServer, orderBy, limit, startAfter, runTransaction, deleteDoc, writeBatch, getCountFromServer, onSnapshot, increment, getAggregateFromServer, sum
+  collection, query, where, getDocs, addDoc, serverTimestamp, getDocFromServer, orderBy, limit, startAfter, runTransaction, deleteDoc, writeBatch, getCountFromServer, onSnapshot, increment, getAggregateFromServer, sum, getDocsFromServer
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 
@@ -3739,9 +3739,17 @@ function securityFlush(session,force = false) {
   }
   clearTimeout(session.timer);
   session.timer = null;
-  const events = session.pending.splice(0,80);
   const counts = Object.fromEntries(Object.keys(SECURITY_LABELS).map(key => [key,0]));
-  for (const event of events) counts[event.kind]++;
+  let included = 0;
+  let signals = 0;
+  for (const event of session.pending) {
+    const count = event.threeFinger?.count || 1;
+    if (signals+count > 80) break;
+    counts[event.kind] += count;
+    signals += count;
+    included++;
+  }
+  const events = session.pending.splice(0,included);
   const suspicious = Object.keys(SECURITY_SCORES).reduce((n,key) => n+counts[key],0);
   const points = Object.entries(SECURITY_SCORES).reduce((n,[key,weight]) => n+counts[key]*weight,0);
   const severe = counts.copy+counts.shortcut+counts.rapid;
@@ -4073,10 +4081,9 @@ function securityQueueFingerWindow(session,key,entry) {
   clearTimeout(entry.timer);
   session.fingerWindows.delete(key);
   if (securitySession !== session || !entry.count || session.pending.length >= 80) return;
-  // The existing neutral media counter keeps touch observations out of the risk score.
   const {screen,set,bucketAt,count,totalMs,maxMs,interrupted} = entry;
   session.pending.push({
-    kind:"image",at:bucketAt,place:screen,
+    kind:"menu",at:bucketAt,place:screen,
     threeFinger:{screen,set,bucketAt,count,totalMs,maxMs,interrupted}
   });
   securitySchedule(session,0);
@@ -4088,10 +4095,12 @@ function securityFinishFingerTouch(session,interrupted = false) {
   session.fingerTouch = null;
   const {entry,key,started} = active;
   const duration = Math.max(0,Math.round(performance.now()-started));
-  entry.count++;
-  entry.totalMs += duration;
-  entry.maxMs = Math.max(entry.maxMs,duration);
-  if (interrupted) entry.interrupted++;
+  if (entry.count < 80) {
+    entry.count++;
+    entry.totalMs += duration;
+    entry.maxMs = Math.max(entry.maxMs,duration);
+    if (interrupted) entry.interrupted++;
+  }
   if (!entry.timer) {
     entry.timer = setTimeout(()=>{
       entry.timer = null;
@@ -4139,6 +4148,17 @@ document.addEventListener("visibilitychange",()=>{
   if (document.visibilityState === "hidden") securityFinishFingerTouch(securitySession,true);
 });
 
+function securityFingerRiskWindows(events) {
+  const windows = new Map();
+  for (const event of events) {
+    const touch = event?.threeFinger;
+    if (event?.kind !== "menu" || !Number.isSafeInteger(touch?.bucketAt) ||
+      !Number.isInteger(touch.count) || touch.count < 1 || touch.count > 80) continue;
+    windows.set(touch.bucketAt,(windows.get(touch.bucketAt) || 0)+touch.count);
+  }
+  return windows;
+}
+
 const SECURITY_POLICY = {autoWarn:false,autoBlock:false,warnPoints:8,blockPoints:20};
 const securityActions = uid => collection(db,"users",uid,"securityActions");
 const securityViewButton = uid => `<button data-security-uid="${esc(uid)}">Security profile</button>`;
@@ -4146,7 +4166,7 @@ const securityRisk = row => Number(row.riskPoints)||0;
 
 function securityAdminHTML() {
   return `<section class="card dj-security">
-    <div class="flex-between"><h3>Content security</h3><button id="securityRefresh" class="btn btn-ghost btn-sm">Refresh totals</button></div>
+    <div class="flex-between"><h3>Content security</h3><button type="button" id="securityRefresh" class="btn btn-ghost btn-sm">Refresh</button></div>
     <div class="dj-security-stats" id="securityStats" aria-live="polite">Loading activity totals…</div>
     <form id="securityPolicyForm" class="dj-security-actions">
       <label><input type="checkbox" name="autoWarn"> Auto warning</label>
@@ -4207,19 +4227,22 @@ function securityBindAdmin() {
     form.querySelector("button").disabled = false;
     securityRunAutomation(panel);
   },fail));
-  panel.unsubscribe.push(onSnapshot(query(reports,orderBy("riskAt","desc"),limit(25)),snap => {
-    panel.alerts = snap.docs.map(item => ({uid:item.id,...item.data()}));
+  const alertsQuery = query(reports,orderBy("riskAt","desc"),limit(25));
+  const presenceQuery = () => query(users,where("lastSeen",">",new Date(Date.now()-420000)),orderBy("lastSeen","desc"),limit(25));
+  function applyAlerts(snap) {
     const root = $("securityAlerts");
     if (!root || securityAdminPanel !== panel) return;
+    panel.alerts = snap.docs.map(item => ({uid:item.id,...item.data()}));
     root.innerHTML = panel.alerts.length ? panel.alerts.map(securityAlertRow).join("") : "<p>No suspicious activity reported.</p>";
     securityBindProfiles(root);
     if (!snap.metadata.fromCache) securityRunAutomation(panel);
-  },fail));
-  panel.unsubscribe.push(onSnapshot(query(users,where("lastSeen",">",new Date(Date.now()-420000)),
-    orderBy("lastSeen","desc"),limit(25)),snap => {
+  }
+  function applyPresence(snap) {
     panel.presence = snap.docs.map(item => ({uid:item.id,...item.data()}));
     showPresence();
-  },fail));
+  }
+  panel.unsubscribe.push(onSnapshot(alertsQuery,applyAlerts,fail));
+  panel.unsubscribe.push(onSnapshot(presenceQuery(),applyPresence,fail));
   panel.presenceTimer = setInterval(showPresence,30000);
 
   async function totals() {
@@ -4235,10 +4258,12 @@ function securityBindAdmin() {
         <div><b>${copies.data().total}</b> Copy attempts</div>
         <div><b>${permanent.data().count}</b> Permanent blocks</div>
         <div><b>${temporary.data().count}</b> Temporary blocks</div>`;
-    } catch (error) { fail(error); }
+    } catch (error) { fail(error); return false; }
+    return true;
   }
   async function blocked(reset = false) {
-    if (panel.blockedLoading) return;
+    if (panel.blockedLoading && !reset) return;
+    const request = panel.blockedRequest = Symbol();
     panel.blockedLoading = true;
     const more = $("securityMoreBlocked");
     const root = $("securityBlockedList");
@@ -4253,8 +4278,8 @@ function securityBindAdmin() {
         [where("securityBlockUntil",">",new Date()),orderBy("securityBlockUntil")]
       ];
       const pages = await Promise.all(searches.map((constraints,i) => panel.blockedDone[i] ? null :
-        getDocs(query(users,...constraints,...(panel.blockedCursors[i] ? [startAfter(panel.blockedCursors[i])] : []),limit(15)))));
-      if (!root.isConnected) return;
+        getDocsFromServer(query(users,...constraints,...(panel.blockedCursors[i] ? [startAfter(panel.blockedCursors[i])] : []),limit(15)))));
+      if (!root.isConnected || panel.blockedRequest !== request) return;
       const rows = new Map();
       pages.forEach((page,i) => {
         if (!page) return;
@@ -4267,11 +4292,14 @@ function securityBindAdmin() {
         <p class="small muted">${securityCode(uid)} · ${row.status === "blocked" ? "Permanent" : "Until " + securityWhen(row.securityBlockUntil)}</p></div>
         ${securityViewButton(uid)}</div>`).join("") || "<p>No blocked students on this page.</p>";
       securityBindProfiles(root);
-    } catch (error) { fail(error); }
+    } catch (error) { fail(error); return false; }
     finally {
-      panel.blockedLoading = false;
-      more.disabled = panel.blockedDone.every(Boolean);
+      if (panel.blockedRequest === request) {
+        panel.blockedLoading = false;
+        more.disabled = panel.blockedDone.every(Boolean);
+      }
     }
+    return true;
   }
   form.onsubmit = async event => {
     event.preventDefault();
@@ -4283,8 +4311,24 @@ function securityBindAdmin() {
     } catch (error) { fail(error); }
     finally { save.disabled = false; }
   };
-  panel.refresh = () => { void totals(); void blocked(true); };
-  $("securityRefresh").onclick = panel.refresh;
+  panel.refresh = () => Promise.all([totals(),blocked(true)]);
+  const refreshButton = $("securityRefresh");
+  refreshButton.onclick = async () => {
+    refreshButton.disabled = true;
+    status.textContent = "Refreshing security data…";
+    try {
+      const results = await Promise.allSettled([
+        panel.refresh(),getDocsFromServer(alertsQuery).then(applyAlerts),
+        getDocsFromServer(presenceQuery()).then(applyPresence)
+      ]);
+      if (securityAdminPanel !== panel) return;
+      const failed = results.find(result=>result.status === "rejected");
+      if (failed) fail(failed.reason);
+      else if (results[0].value.every(Boolean)) status.textContent = "Security data refreshed.";
+    } finally {
+      refreshButton.disabled = false;
+    }
+  };
   $("securityMoreBlocked").onclick = () => void blocked();
   panel.refresh();
 }
@@ -4327,8 +4371,11 @@ function securityAction(uid,action,message = "",minutes = 30,risk = null) {
       const report = await transaction.get(doc(securityActivityRef(uid),"events",risk.riskId));
       if (!report.exists()) return;
       const activity = report.data();
-      const captureCount = securityReportEvents(activity.eventDetails).filter(securityCaptureData).length;
-      const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount);
+      const events = securityReportEvents(activity.eventDetails);
+      const captureCount = events.filter(securityCaptureData).length;
+      const touchCount = [...securityFingerRiskWindows(events).values()].reduce((n,count)=>n+count,0);
+      const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount)
+        - Math.min(Number(activity.counts?.menu)||0,touchCount);
       const threshold = action === "auto-block" ? SECURITY_POLICY.blockPoints : SECURITY_POLICY.warnPoints;
       if (points < threshold || Number(activity.severe) < (action === "auto-block" ? 4 : 2)) return;
       message = `Automated flag from repeated browser signals (risk ${points}).`;
@@ -4388,7 +4435,9 @@ function securityTimelineHTML(row,action) {
       ${row.until ? `<p>Until ${securityWhen(row.until)}</p>` : ""}</article>`;
   }
   const events = securityReportEvents(row.eventDetails);
-  const fingers = events.filter(event=>event?.kind === "image" && event.threeFinger).map(event=>event.threeFinger)
+  const riskWindows = securityFingerRiskWindows(events);
+  const highRisk = [...riskWindows.values()].some(count=>count>=3);
+  const fingers = events.filter(event=>(event?.kind === "menu" || event?.kind === "image") && event.threeFinger).map(event=>event.threeFinger)
     .filter(item=>typeof item.screen === "string" && Object.hasOwn(SECURITY_SCREEN_LABELS,item.screen) &&
       Number.isInteger(item.set) && defaultSets[item.set] &&
       [item.bucketAt,item.count,item.totalMs,item.maxMs,item.interrupted].every(n=>Number.isSafeInteger(n) && n>=0) &&
@@ -4397,8 +4446,9 @@ function securityTimelineHTML(row,action) {
   const fingersHTML = fingers.length ? `<div class="dj-security-event"><b>Three-finger touch summary</b>
     ${fingers.map(item=>`<p class="small">${securityWhen(item.bucketAt)} · 10-second window · Set ${item.set} ·
       ${SECURITY_SCREEN_LABELS[item.screen]} · ${item.count} touches · Total ${duration(item.totalMs)} ·
-      Longest ${duration(item.maxMs)}${item.interrupted ? " · "+item.interrupted+" interrupted" : ""}</p>`).join("")}</div>` : "";
-  return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0} · ${events.length} signals</summary>
+      Longest ${duration(item.maxMs)}${item.interrupted ? " · "+item.interrupted+" interrupted" : ""}
+      ${(riskWindows.get(item.bucketAt) || 0)>=3 ? '<strong class="badge badge-danger">High risk</strong>' : ""}</p>`).join("")}</div>` : "";
+  return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0}${highRisk ? " · High risk (three-finger touches)" : ""} · ${events.length} signals</summary>
     <p class="small muted">Browser ${esc(row.browser || "Unavailable")} · Device ${esc(row.device || "Unavailable")}</p>
     ${securityCaptureReportHTML(events)}
     ${fingersHTML}
@@ -4443,12 +4493,14 @@ async function securityOpenStudent(uid) {
       <h4 class="mt-2">Capture signals in loaded history</h4>
       <p class="small muted">Question counts show the cards visible when the browser received a signal. Screenshot confirmation and detection accuracy are unavailable.</p>
       <div id="securityCaptureTotals"></div>
-      <h4 class="mt-2">Student activity timeline</h4><div id="securityTimeline"></div>
+      <div class="flex-between mt-2"><h4>Student activity timeline</h4>
+        <button type="button" id="securityRefreshStudent" class="btn btn-ghost btn-sm">Refresh activity</button></div><div id="securityTimeline"></div>
       <button class="btn btn-ghost btn-sm" id="securityMoreEvents">Load activity history</button></div>`;
     const form = $("securityStudentForm");
     const duration = $("securityDuration");
     const custom = $("securityCustom");
     const status = $("securityStudentStatus");
+    $("securityRefreshStudent").onclick = () => securityOpenStudent(uid);
     form.elements.action.onchange = () => { duration.hidden = form.elements.action.value !== "temporary-block"; };
     form.elements.duration.onchange = () => { custom.hidden = form.elements.duration.value !== "custom"; };
     form.onsubmit = async event => {
@@ -4483,7 +4535,7 @@ function securityLoadHistory(source,root,button,actions,captureTotals) {
   button.onclick = async () => {
     button.disabled = true;
     try {
-      const page = await getDocs(query(source,orderBy("createdAt","desc"),...(cursor ? [startAfter(cursor)] : []),limit(20)));
+      const page = await getDocsFromServer(query(source,orderBy("createdAt","desc"),...(cursor ? [startAfter(cursor)] : []),limit(20)));
       if (!root.isConnected) return;
       if (!cursor) root.textContent = page.empty ? "No history yet." : "";
       for (const item of page.docs) {
