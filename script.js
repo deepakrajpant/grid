@@ -3585,14 +3585,25 @@ const SECURITY_LABELS = {
 const SECURITY_SCORES = {copy:2,paste:1,menu:1,imageSave:2,audioSave:2,shortcut:2,rapid:8};
 const SECURITY_INTERVAL = 30500;
 const SECURITY_REPORT_DELAY = 30000;
-const SECURITY_WINDOW = 300000;
+const SECURITY_HOUR_MS = 3600000;
+const SECURITY_NEPAL_OFFSET_MS = 345*60000;
+const securityHourKey = now => Math.floor((now+SECURITY_NEPAL_OFFSET_MS)/SECURITY_HOUR_MS);
 const SECURITY_SCREENS = new Set(["exam","practice","review","bookmarks","result"]);
 let securitySession, securityUnsubscribe, securityExpiry, securityAdminPanel;
 const securityActivityRef = uid => doc(db,"securityActivity",uid);
 const securityPolicyRef = () => doc(db,"securitySettings","policy");
 const securityMs = value => value?.toMillis?.() ?? membershipUntil(value);
 const securityWhen = value => securityMs(value) ? new Date(securityMs(value)).toLocaleString("en-GB",{timeZone:"Asia/Kathmandu"}) : "—";
-const securityIsBlocked = profile => !!profile && (profile.status === "blocked" || securityMs(profile.securityBlockUntil) > Date.now());
+function securityEffectiveUntil(profile,activity) {
+  const reset = securityMs(profile?.securityResetAt) || 0;
+  const shortAt = securityMs(activity?.autoShortAt) || 0;
+  const longAt = securityMs(activity?.autoLongAt) || 0;
+  return Math.max(securityMs(profile?.securityBlockUntil)||0,
+    shortAt > reset ? shortAt+SECURITY_HOUR_MS : 0,
+    longAt > reset ? longAt+24*SECURITY_HOUR_MS : 0);
+}
+const securityCurrentUntil = profile => securityEffectiveUntil(profile,state.isAdmin ? null : securitySession?.activity);
+const securityIsBlocked = profile => !!profile && (profile.status === "blocked" || securityCurrentUntil(profile) > Date.now());
 const securityStudent = () => Boolean(securitySession && state.user?.uid === securitySession.uid && !state.isAdmin);
 
 function securityCode(uid) {
@@ -3622,7 +3633,8 @@ function securityStart(user) {
     if (securitySession !== session || !snap.exists() || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
     const profile = {uid:user.uid,...snap.data()};
     const changed = securityIsBlocked(profile) !== session.blocked
-      || securityMs(profile.securityBlockUntil) !== securityMs(state.profile?.securityBlockUntil);
+      || securityCurrentUntil(profile) !== securityCurrentUntil(state.profile)
+      || securityMs(profile.securityResetAt) !== securityMs(state.profile?.securityResetAt);
     if (changed) {
       state.profile = profile;
       saveProfileCache(user.uid,profile);
@@ -3642,6 +3654,22 @@ function securityStart(user) {
       }
     }
   }, error => console.warn("Security profile update",error.code));
+  session.stopActivity = onSnapshot(securityActivityRef(user.uid),{includeMetadataChanges:true},snap=>{
+    if (securitySession !== session || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+    session.activity = snap.data();
+    securityRefreshAccess(state.profile);
+    const at = securityMs(session.activity?.autoWarningAt);
+    if (!at || Date.now()-at > 120000 || session.autoWarningAt === at) return;
+    const key = `dj_auto_warning_${user.uid}`;
+    session.autoWarningAt = at;
+    try {
+      if (Number(localStorage.getItem(key)) === at) return;
+      localStorage.setItem(key,String(at));
+    } catch {}
+    toast("कृपया प्रश्न वा उत्तरको स्क्रिनसट लिने, कपी गर्ने वा सेभ गर्ने प्रयास नगर्नुहोस्।","err");
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(()=>$("toast")?.classList.remove("show"),5000);
+  },error=>console.warn("Hourly security update",error.code));
   securityRefreshAccess(state.profile);
 }
 
@@ -3650,6 +3678,7 @@ function securityStop() {
   securityUnsubscribe = null;
   clearTimeout(securityExpiry);
   clearTimeout(securitySession?.timer);
+  securitySession?.stopActivity?.();
   for (const entry of securitySession?.fingerWindows?.values() || []) clearTimeout(entry.timer);
   securitySession = null;
   securityCloseAdmin();
@@ -3659,7 +3688,7 @@ function securityRefreshAccess(profile) {
   const session = securitySession;
   if (!session) return;
   clearTimeout(securityExpiry);
-  const until = securityMs(profile?.securityBlockUntil);
+  const until = securityCurrentUntil(profile);
   if (profile?.status !== "blocked" && until > Date.now()) {
     securityExpiry = setTimeout(() => securityRefreshAccess(state.profile),
       Math.min(2147483647,until - Date.now() + 50));
@@ -3688,7 +3717,7 @@ function securityRefreshAccess(profile) {
 }
 
 function securityBlockedHTML() {
-  const until = state.profile?.securityBlockUntil;
+  const until = securityCurrentUntil(state.profile);
   const message = state.profile?.status === "blocked"
     ? "Contact the administrator to restore your access."
     : `Access resumes at ${securityWhen(until)} (Nepal time). Contact the administrator if you need help.`;
@@ -3731,6 +3760,20 @@ function securitySchedule(session, delay) {
   },Math.max(delay,session.nextFlush-Date.now()));
 }
 
+function securityHourUpdate(old,policy,delta,hour,timestamp) {
+  const same = old.hourKey === hour;
+  const priorStage = same ? Number(old.hourStage)||0 : 0;
+  const hourPoints = (same ? Number(old.hourPoints)||0 : 0)+delta;
+  const warn = delta > 0 && policy.autoWarn === true && hourPoints >= 3 && priorStage < 1;
+  const short = delta > 0 && policy.autoBlock === true && hourPoints >= 5 && hourPoints < 8 && priorStage < 2;
+  const long = delta > 0 && policy.autoBlock === true && hourPoints >= 8 && priorStage < 3;
+  const patch = {hourKey:hour,hourPoints,hourStage:long ? 3 : short ? 2 : warn ? 1 : priorStage};
+  if (warn) patch.autoWarningAt = timestamp;
+  if (short) patch.autoShortAt = timestamp;
+  if (long) patch.autoLongAt = timestamp;
+  return patch;
+}
+
 function securityFlush(session,force = false) {
   if (session.inFlight) return session.inFlight;
   if (securitySession !== session || !session.pending.length || !navigator.onLine || (!force && Date.now() < session.nextFlush)) {
@@ -3756,21 +3799,38 @@ function securityFlush(session,force = false) {
   const summary = securityActivityRef(session.uid);
   const report = doc(collection(summary,"events"));
   const updatedAt = serverTimestamp();
-  const batch = writeBatch(db);
   const captureGroups = securityCaptureGroups(events);
   const captureSummary = {
     setSignals:captureGroups.reduce((n,group)=>n+group.signals,0),
     uniqueQuestions:captureGroups.reduce((n,group)=>n+group.questions.size,0)
   };
-  batch.set(report,{createdAt:updatedAt,eventDetails:JSON.stringify({events,captureSummary}),counts,suspicious,severe,points,
-    device:session.device,browser:session.browser});
+  const captureSignals = Math.min(counts.imageSave,events.filter(securityCaptureData).length);
+  const activity = {createdAt:updatedAt,eventDetails:JSON.stringify({events,captureSummary}),counts,suspicious,severe,points,
+    captureSignals,device:session.device,browser:session.browser};
   const stats = {lastEvent:report.id,updatedAt,
     totalSuspicious:increment(suspicious),copyCount:increment(counts.copy)};
   if (counts.logout) stats.logoutAt = updatedAt;
   if (suspicious) Object.assign(stats,{riskAt:updatedAt,riskId:report.id,riskPoints:points,riskSevere:severe});
-  batch.set(summary,stats,{merge:true});
   session.nextFlush = Date.now()+SECURITY_INTERVAL;
-  session.inFlight = batch.commit().then(() => {
+  const commit = () => {
+    if (!suspicious) {
+      const batch = writeBatch(db);
+      batch.set(report,activity);
+      batch.set(summary,stats,{merge:true});
+      return batch.commit();
+    }
+    return runTransaction(db,async transaction=>{
+      const [old,policy] = await Promise.all([transaction.get(summary),transaction.get(securityPolicyRef())]);
+      const prior = old.data() || {};
+      const hour = securityHourKey(Date.now());
+      const hourly = securityHourUpdate(prior,policy.data() || {},points-2*captureSignals,hour,updatedAt);
+      const priorStage = prior.hourKey === hour ? Number(prior.hourStage)||0 : 0;
+      const autoTier = hourly.hourStage > priorStage ? hourly.hourStage : 0;
+      transaction.set(report,{...activity,autoTier});
+      transaction.set(summary,{...stats,...hourly},{merge:true});
+    });
+  };
+  session.inFlight = commit().then(() => {
     session.nextFlush = Date.now()+SECURITY_INTERVAL;
     if (counts.login) {
       try { sessionStorage.setItem(session.loginKey,session.authTime); } catch {}
@@ -4160,9 +4220,6 @@ function securityFingerRiskWindows(events) {
 }
 
 const SECURITY_POLICY = {autoWarn:false,autoBlock:false};
-const SECURITY_DAY_MS = 86400000;
-const SECURITY_NEPAL_OFFSET_MS = 345*60000;
-const securityNepalDay = now => Math.floor((now+SECURITY_NEPAL_OFFSET_MS)/SECURITY_DAY_MS)*SECURITY_DAY_MS-SECURITY_NEPAL_OFFSET_MS;
 const securityActions = uid => collection(db,"users",uid,"securityActions");
 const securityViewButton = uid => `<button data-security-uid="${esc(uid)}">Security profile</button>`;
 const securityRisk = row => Number(row.riskPoints)||0;
@@ -4176,19 +4233,20 @@ function securityAdminHTML() {
       <label><input type="checkbox" name="autoBlock"> Auto temporary block</label>
       <button type="submit" class="btn btn-primary btn-sm" disabled>Save automation</button>
     </form>
-    <p class="muted small">Automation runs while this tab is open. Daily risk resets at midnight in Nepal. Each recorded three-finger touch adds 1 point. At 4 points the student receives a warning, at 8 points a 1-hour block, and at 12 points a 24-hour block, when enabled.</p>
+    <p class="muted small">Automation is enforced by Firestore when student reports arrive, including when this tab is closed. Points reset at the start of each Nepal clock hour. 3 points: warning. 5 points: 1-hour block. 8 points: 24-hour block. Each recorded three-finger touch adds 1 point.</p>
     <p id="securityStatus" class="muted small" role="status"></p>
   </section>
   <section class="card dj-security mt-2"><h3>Recent security alerts</h3><div id="securityAlerts">Loading alerts…</div></section>
   <section class="card dj-security mt-2"><h3>Live active students</h3><p class="muted small">Browser seen in the last 7 minutes.</p><div id="securityLive">Loading presence…</div></section>
-  <section class="card dj-security mt-2"><h3>Blocked students</h3><div id="securityBlockedList">Loading restrictions…</div><button class="btn btn-ghost btn-sm mt-1" id="securityMoreBlocked">Next restrictions</button></section>`;
+  <section class="card dj-security mt-2"><h3>Blocked students</h3><div id="securityBlockedList">Loading restrictions…</div>
+  <button class="btn btn-ghost btn-sm mt-1" id="securityMoreBlocked">Next restrictions</button>
+  <button type="button" class="btn btn-ghost btn-sm mt-1" id="securityAutoBlocks">Load recent automatic blocks</button>
+  <div id="securityAutoBlockedList" aria-live="polite"></div></section>`;
 }
 
 function securityCloseAdmin() {
   if (!securityAdminPanel) return;
   securityAdminPanel.unsubscribe.forEach(stop => stop());
-  securityAdminPanel.stopDaily?.();
-  clearTimeout(securityAdminPanel.dayTimer);
   clearInterval(securityAdminPanel.presenceTimer);
   securityAdminPanel = null;
 }
@@ -4207,7 +4265,7 @@ function securityAlertRow(row) {
 
 function securityBindAdmin() {
   securityCloseAdmin();
-  const panel = securityAdminPanel = {unsubscribe:[],policy:null,seen:new Set(),daily:new Map(),dailyJobs:new Map(),
+  const panel = securityAdminPanel = {unsubscribe:[],policy:null,
     alerts:[],presence:[],blockedCursors:[null,null],blockedDone:[false,false]};
   const status = $("securityStatus");
   const form = $("securityPolicyForm");
@@ -4230,7 +4288,6 @@ function securityBindAdmin() {
     form.elements.autoWarn.checked = panel.policy.autoWarn;
     form.elements.autoBlock.checked = panel.policy.autoBlock;
     form.querySelector("button").disabled = false;
-    securityWatchDaily(panel);
   },fail));
   const alertsQuery = query(reports,orderBy("riskAt","desc"),limit(25));
   const presenceQuery = () => query(users,where("lastSeen",">",new Date(Date.now()-420000)),orderBy("lastSeen","desc"),limit(25));
@@ -4261,7 +4318,7 @@ function securityBindAdmin() {
       $("securityStats").innerHTML = `<div><b>${suspicious.data().total}</b> Suspicious activities</div>
         <div><b>${copies.data().total}</b> Copy attempts</div>
         <div><b>${permanent.data().count}</b> Permanent blocks</div>
-        <div><b>${temporary.data().count}</b> Temporary blocks</div>`;
+        <div><b>${temporary.data().count}</b> Manual temporary blocks</div>`;
     } catch (error) { fail(error); return false; }
     return true;
   }
@@ -4315,6 +4372,33 @@ function securityBindAdmin() {
     } catch (error) { fail(error); }
     finally { save.disabled = false; }
   };
+  $("securityAutoBlocks").onclick = async () => {
+    const button = $("securityAutoBlocks");
+    const root = $("securityAutoBlockedList");
+    button.disabled = true;
+    root.textContent = "Loading recent automatic blocks…";
+    try {
+      const now = Date.now();
+      const pages = await Promise.all([["autoShortAt",1],["autoLongAt",24]].map(([key,hours])=>
+        getDocsFromServer(query(reports,where(key,">",new Date(now-hours*SECURITY_HOUR_MS)),orderBy(key,"desc"),limit(15)))));
+      const candidates = new Map(pages.flatMap(page=>page.docs.map(item=>[item.id,item.data()])));
+      const rows = await Promise.all([...candidates].map(async ([uid,activity])=>{
+        const profile = (await getDocFromServer(doc(db,"users",uid))).data();
+        return {uid,profile,until:securityEffectiveUntil({securityResetAt:profile?.securityResetAt},activity)};
+      }));
+      if (securityAdminPanel !== panel || !root.isConnected) return;
+      const active = rows.filter(row=>row.profile && row.until>Date.now()).sort((a,b)=>b.until-a.until);
+      root.innerHTML = active.map(({uid,profile,until})=>
+        `<div class="dj-security-row"><div><b>${esc(profile.name || profile.email || securityCode(uid))}</b>
+        <p class="small muted">Automatic block until ${securityWhen(until)}</p></div>${securityViewButton(uid)}</div>`).join("")
+        || "<p>No recent automatic blocks are active.</p>";
+      securityBindProfiles(root);
+    } catch (error) {
+      if (root.isConnected) root.textContent = "Automatic blocks unavailable: "+error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
   panel.refresh = () => Promise.all([totals(),blocked(true)]);
   const refreshButton = $("securityRefresh");
   refreshButton.onclick = async () => {
@@ -4337,94 +4421,7 @@ function securityBindAdmin() {
   panel.refresh();
 }
 
-function securityWatchDaily(panel) {
-  if (securityAdminPanel !== panel || !state.isAdmin) return;
-  const day = securityNepalDay(Date.now());
-  const enabled = panel.policy?.autoWarn || panel.policy?.autoBlock;
-  if (!enabled || panel.watchedDay !== day || !panel.stopDaily) {
-    panel.stopDaily?.();
-    clearTimeout(panel.dayTimer);
-    panel.stopDaily = null;
-    panel.watchedDay = day;
-    panel.daily.clear();
-    panel.seen.clear();
-    panel.dailyRows = [];
-    if (!enabled) return;
-    const source = query(collection(db,"securityActivity"),where("riskAt",">=",new Date(day)));
-    panel.stopDaily = onSnapshot(source,{includeMetadataChanges:true},snap => {
-      if (securityAdminPanel !== panel || panel.watchedDay !== day || snap.metadata.fromCache) return;
-      panel.dailyRows = snap.docs.map(item=>({uid:item.id,...item.data()}));
-      securityRunAutomation(panel,panel.dailyRows,day);
-    },error => {
-      if (securityAdminPanel === panel) $("securityStatus").textContent = "Automation error: " + error.message;
-    });
-    panel.dayTimer = setTimeout(()=>securityWatchDaily(panel),Math.max(0,day+SECURITY_DAY_MS-Date.now()+100));
-  } else {
-    securityRunAutomation(panel,panel.dailyRows,day);
-  }
-}
-
-function securityRunAutomation(panel,rows,day) {
-  if (securityAdminPanel !== panel || !state.isAdmin || !panel.policy || (!panel.policy.autoWarn && !panel.policy.autoBlock)) return;
-  for (const row of rows) {
-    const checkKey = `${row.riskId}:${panel.policy.autoWarn}:${panel.policy.autoBlock}`;
-    if (securityMs(row.riskAt) < day || !row.riskId || panel.seen.has(checkKey)) continue;
-    panel.seen.add(checkKey);
-    const job = (panel.dailyJobs.get(row.uid) || Promise.resolve()).then(async () => {
-      if (securityAdminPanel !== panel || panel.watchedDay !== day) return;
-      const daily = await securityLoadDailyRisk(row.uid,day,panel.daily.get(row.uid),row.riskId);
-      if (securityAdminPanel !== panel || panel.watchedDay !== day) return;
-      panel.daily.set(row.uid,daily);
-      if (securityAutomationDecision(daily.points,panel.policy)) {
-        await securityAction(row.uid,"","",60,{...row,daily});
-      }
-    }).catch(error => {
-      panel.seen.delete(checkKey);
-      if (securityAdminPanel === panel) $("securityStatus").textContent = "Automation error: " + error.message;
-    }).finally(()=>{
-      if (panel.dailyJobs.get(row.uid) === job) panel.dailyJobs.delete(row.uid);
-    });
-    panel.dailyJobs.set(row.uid,job);
-  }
-}
-
-function securityDailyReportScore(activity) {
-  const events = securityReportEvents(activity.eventDetails);
-  const captureCount = events.filter(securityCaptureData).length;
-  const recordedTouches = [...securityFingerRiskWindows(events).values()].reduce((n,count)=>n+count,0);
-  const touches = Math.min(Number(activity.counts?.menu)||0,recordedTouches);
-  const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount);
-  return {points:Math.max(0,points || 0),touches};
-}
-
-async function securityLoadDailyRisk(uid,day,cached,riskId) {
-  const daily = cached?.day === day ? {...cached} : {day,points:0,touches:0,cursor:null,riskId:""};
-  if (!riskId || daily.riskId === riskId) return daily;
-  const source = collection(securityActivityRef(uid),"events");
-  while (true) {
-    const page = await getDocsFromServer(query(source,where("createdAt",">=",new Date(day)),
-      where("createdAt","<",new Date(day+SECURITY_DAY_MS)),orderBy("createdAt"),
-      ...(daily.cursor ? [startAfter(daily.cursor)] : []),limit(100)));
-    for (const item of page.docs) {
-      const report = item.data();
-      const score = securityDailyReportScore(report);
-      daily.points += score.points;
-      daily.touches += score.touches;
-      if (report.suspicious > 0) daily.riskId = item.id;
-      daily.cursor = item;
-    }
-    if (page.size < 100) return daily;
-  }
-}
-
-function securityAutomationDecision(points,policy,appliedStage = 0) {
-  if (policy?.autoBlock === true && points >= 12 && appliedStage < 3) return {action:"auto-24-hour-block",stage:3};
-  if (policy?.autoBlock === true && points >= 8 && appliedStage < 2) return {action:"auto-block",stage:2};
-  if (policy?.autoWarn === true && points >= 4 && appliedStage < 1) return {action:"auto-warning",stage:1};
-  return null;
-}
-
-function securityAction(uid,requestedAction,requestedMessage = "",minutes = 30,risk = null) {
+function securityAction(uid,action,message = "",minutes = 30) {
   if (!state.isAdmin) throw new Error("Admin access is required.");
   const actor = requireSession();
   const profile = doc(db,"users",uid);
@@ -4434,35 +4431,14 @@ function securityAction(uid,requestedAction,requestedMessage = "",minutes = 30,r
     if (state.user?.uid !== actor || !state.isAdmin || !snap.exists()) throw new Error("Student account unavailable.");
     const current = snap.data();
     if (current.role === "admin" || current.email === ADMIN_EMAIL) throw new Error("Choose a student account.");
-    let action = requestedAction;
-    let message = requestedMessage;
-    let stage = 0;
-    if (risk) {
-      const [config,latest] = await Promise.all([
-        transaction.get(securityPolicyRef()),transaction.get(securityActivityRef(uid))
-      ]);
-      const policy = config.data();
-      const daily = risk.daily;
-      if (daily.day !== securityNepalDay(Date.now()) || daily.riskId !== risk.riskId ||
-        latest.data()?.riskId !== risk.riskId || current.status === "blocked" ||
-        securityMs(risk.riskAt) <= securityMs(current.securityResetAt)) return;
-      const applied = current.securityAutoDay === daily.day ? Number(current.securityAutoStage)||0 : 0;
-      const decision = securityAutomationDecision(daily.points,policy,applied);
-      if (!decision) return;
-      action = decision.action;
-      stage = decision.stage;
-      message = `Daily risk: ${daily.points} points (${daily.touches} recorded three-finger touches).`;
-    }
     const patch = {};
     const createdAt = serverTimestamp();
-    if (action === "warning" || action === "auto-warning") Object.assign(patch,{
+    if (action === "warning") Object.assign(patch,{
       securityWarningCount:increment(1),securityWarning:message,securityWarningAt:createdAt
     });
-    if (action === "temporary-block" || action === "auto-block" || action === "auto-24-hour-block") {
+    if (action === "temporary-block") {
       if (current.status === "blocked") throw new Error("Unblock the permanent restriction first.");
-      const expires = Date.now()+(action === "auto-24-hour-block" ? 1440 : minutes)*60000;
-      patch.securityBlockUntil = new Date(action !== "temporary-block"
-        ? Math.max(expires,securityMs(current.securityBlockUntil)||0) : expires);
+      patch.securityBlockUntil = new Date(Date.now()+minutes*60000);
     }
     if (action === "permanent-block" || action === "unblock") {
       patch.status = action === "unblock" ? "active" : "blocked";
@@ -4470,12 +4446,9 @@ function securityAction(uid,requestedAction,requestedMessage = "",minutes = 30,r
       if (action === "unblock") patch.securityResetAt = createdAt;
     }
     if (action === "reset-warnings") Object.assign(patch,{securityWarningCount:0,securityWarning:"",
-      securityWarningAt:null,securityResetAt:createdAt});
-    if (risk) Object.assign(patch,{securityLastAuto:risk.riskId,securityLastAutoAt:createdAt,
-      securityAutoDay:risk.daily.day,securityAutoStage:stage});
+      securityWarningAt:null});
     transaction.update(profile,patch);
-    transaction.set(history,{createdAt,actor,action,message,until:patch.securityBlockUntil || null,
-      riskId:risk?.riskId || ""});
+    transaction.set(history,{createdAt,actor,action,message,until:patch.securityBlockUntil || null,riskId:""});
   });
 }
 
@@ -4511,6 +4484,7 @@ function securityTimelineHTML(row,action) {
       ${row.until ? `<p>Until ${securityWhen(row.until)}</p>` : ""}</article>`;
   }
   const events = securityReportEvents(row.eventDetails);
+  const autoAction = {1:"Automatic warning",2:"Automatic 1-hour block",3:"Automatic 24-hour block"}[row.autoTier];
   const riskWindows = securityFingerRiskWindows(events);
   const highRisk = [...riskWindows.values()].some(count=>count>=3);
   const fingers = events.filter(event=>(event?.kind === "menu" || event?.kind === "image") && event.threeFinger).map(event=>event.threeFinger)
@@ -4524,7 +4498,7 @@ function securityTimelineHTML(row,action) {
       ${SECURITY_SCREEN_LABELS[item.screen]} · ${item.count} touches · Total ${duration(item.totalMs)} ·
       Longest ${duration(item.maxMs)}${item.interrupted ? " · "+item.interrupted+" interrupted" : ""}
       ${(riskWindows.get(item.bucketAt) || 0)>=3 ? '<strong class="badge badge-danger">High risk</strong>' : ""}</p>`).join("")}</div>` : "";
-  return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0}${highRisk ? " · High risk (three-finger touches)" : ""} · ${events.length} signals</summary>
+  return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0}${highRisk ? " · High risk (three-finger touches)" : ""} · ${events.length} signals${autoAction ? " · "+autoAction : ""}</summary>
     <p class="small muted">Browser ${esc(row.browser || "Unavailable")} · Device ${esc(row.device || "Unavailable")}</p>
     ${securityCaptureReportHTML(events)}
     ${fingersHTML}
@@ -4543,14 +4517,17 @@ async function securityOpenStudent(uid) {
     if (!snap.exists()) { root.textContent = "Student account unavailable."; return; }
     const profile = snap.data();
     const stats = summary.data() || {};
+    const until = securityEffectiveUntil(profile,stats);
+    const hourPoints = stats.hourKey === securityHourKey(Date.now()) ? Number(stats.hourPoints)||0 : 0;
     root.innerHTML = `<div class="dj-security">
       <h4>${esc(profile.name || profile.email || securityCode(uid))}</h4>
       <p class="muted small">${esc(profile.email || "")} · ${securityCode(uid)}</p>
-      <p>${profile.status === "blocked" ? "Permanently blocked" : securityIsBlocked(profile) ?
-        "Restricted until " + securityWhen(profile.securityBlockUntil) : "Active"}</p>
+      <p>${profile.status === "blocked" ? "Permanently blocked" : until > Date.now() ?
+        "Restricted until " + securityWhen(until) : "Active"}</p>
       <p class="small">Warnings ${profile.securityWarningCount||0} · Copy attempts ${stats.copyCount||0} ·
         Suspicious activities ${stats.totalSuspicious||0} · Latest risk ${securityRisk(stats)}</p>
-      <p class="small" id="securityStudentDailyRisk" role="status">Loading today’s risk points…</p>
+      <p class="small">This hour: ${hourPoints} risk points</p>
+      ${stats.autoWarningAt ? `<p class="small">Latest automatic warning: ${securityWhen(stats.autoWarningAt)}</p>` : ""}
       <p class="muted small">Times are shown in Nepal time. Browser and device details appear in activity reports. IP unavailable.</p>
       <form id="securityStudentForm" class="dj-security">
         <label>Action<select class="input" name="action">
@@ -4577,14 +4554,6 @@ async function securityOpenStudent(uid) {
     const duration = $("securityDuration");
     const custom = $("securityCustom");
     const status = $("securityStudentStatus");
-    const dailyOutput = $("securityStudentDailyRisk");
-    const day = securityNepalDay(Date.now());
-    const currentRiskId = securityMs(stats.riskAt) >= day ? stats.riskId : "";
-    void securityLoadDailyRisk(uid,day,securityAdminPanel?.daily.get(uid),currentRiskId).then(daily=>{
-      if (dailyOutput.isConnected) dailyOutput.textContent = `Today’s risk: ${daily.points} points · ${daily.touches} recorded three-finger touches`;
-    }).catch(error=>{
-      if (dailyOutput.isConnected) dailyOutput.textContent = "Today’s risk is unavailable: "+error.message;
-    });
     $("securityRefreshStudent").onclick = () => securityOpenStudent(uid);
     form.elements.action.onchange = () => { duration.hidden = form.elements.action.value !== "temporary-block"; };
     form.elements.duration.onchange = () => { custom.hidden = form.elements.duration.value !== "custom"; };
