@@ -852,7 +852,6 @@ function render() {
   else html = renderHomeScreen();
 
   root.innerHTML = html;
-  securityMediaObserver?.disconnect();
   securityProtect(root);
   postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();
   void loadRouteData();
@@ -2184,11 +2183,11 @@ async function playAudio(q) {
  if(q.au.startsWith("tts:")) {
   if(!("speechSynthesis" in window)) return toast("Speech is not supported","err");
   const u=new SpeechSynthesisUtterance(q.au.slice(4));u.lang="ja-JP";u.rate=.85;
-  u.onstart=()=>{securityRecord("audio");q.played=(q.played||0)+1;if(state.exam)saveExamState(state.exam);};speechSynthesis.speak(u);return;
+  u.onstart=()=>{q.played=(q.played||0)+1;if(state.exam)saveExamState(state.exam);};speechSynthesis.speak(u);return;
  }
  const a=state._audio=new Audio(resolveUrl(q.au));
  let counted=false;
- a.onplaying=()=>{if(!counted){securityRecord("audio");q.played=(q.played||0)+1;counted=true;} if(state.exam) saveExamState(state.exam);};
+ a.onplaying=()=>{if(!counted){q.played=(q.played||0)+1;counted=true;} if(state.exam) saveExamState(state.exam);};
  const update=()=>{
   if($("playBtn")) $("playBtn").textContent=a.paused?"Play":"Pause";
   if($("audioTime")) $("audioTime").textContent=`${audioClock(a.currentTime)} / ${audioClock(a.duration)}`;
@@ -2292,7 +2291,6 @@ function renderPracticeScreen() {
        { label:"Leave", cls:"btn-danger", onClick: () => { stopAudio(); state.practice = null; navigate("practice"); } }]);
   };
   if ($("playBtn")) $("playBtn").onclick = () => playAudio(q);
-  securityMediaObserver?.disconnect();
   securityProtect(root);
   bindMedia();
   bindFastButtons(root);
@@ -3582,11 +3580,10 @@ const SECURITY_LABELS = {
   image:"Image viewed", audio:"Audio played", rapid:"Rapid question requests"
 };
 const SECURITY_SCORES = {copy:2,paste:1,menu:1,imageSave:2,audioSave:2,shortcut:2,rapid:8};
-const SECURITY_INTERVAL = 35000;
+const SECURITY_INTERVAL = 120000;
 const SECURITY_WINDOW = 300000;
 const SECURITY_SCREENS = new Set(["exam","practice","review","bookmarks"]);
 let securitySession, securityUnsubscribe, securityExpiry, securityAdminPanel;
-let securityMediaObserver;
 const securityActivityRef = uid => doc(db,"securityActivity",uid);
 const securityPolicyRef = () => doc(db,"securitySettings","policy");
 const securityMs = value => value?.toMillis?.() ?? membershipUntil(value);
@@ -3606,7 +3603,7 @@ function securityStart(user) {
   try { device = deviceId(); } catch {}
   const session = securitySession = {
     uid:user.uid, device, browser:navigator.userAgent.slice(0,300),
-    pending:[], lastSignal:new Map(), mediaSeen:new Set(), bankReads:[],
+    pending:[], lastSignal:new Map(), menuAttempts:[], bankReads:[],
     until:0, nextFlush:0, blocked:securityIsBlocked(state.profile)
   };
   // A restored tab session is distinct from a new authentication.
@@ -3649,7 +3646,6 @@ function securityStop() {
   securityUnsubscribe = null;
   clearTimeout(securityExpiry);
   clearTimeout(securitySession?.timer);
-  securityMediaObserver?.disconnect();
   securitySession = null;
   securityCloseAdmin();
 }
@@ -3697,7 +3693,7 @@ function securityBlockedHTML() {
 }
 
 function securityRecord(kind, detail = "") {
-  if (!securityStudent()) return;
+  if (!securityStudent() || (!Object.hasOwn(SECURITY_SCORES,kind) && kind !== "login" && kind !== "logout")) return;
   const session = securitySession;
   if (kind === "logout" && session.pending.some(event => event.kind === "logout")) return;
   const now = Date.now();
@@ -3706,15 +3702,24 @@ function securityRecord(kind, detail = "") {
   const place = [state.screen, q ? `set_${q.set} / ${q.section} / Q${(q.originalIndex ?? ex.qi)+1}` : "", detail]
     .filter(Boolean).join(" · ").slice(0,180);
   const last = session.lastSignal.get(kind);
-  if (kind !== "logout" && last && now-last < 400) return;
+  const gap = kind === "menu" ? SECURITY_INTERVAL : kind === "paste" ? 15000 : 2000;
+  if (kind !== "logout" && last && now-last < gap) return;
   session.lastSignal.set(kind,now);
   if (session.pending.length >= 80) {
-    if (kind !== "login" && kind !== "logout" && !SECURITY_SCORES[kind]) return;
-    const ordinary = session.pending.findIndex(event => event.kind === "image" || event.kind === "audio");
-    session.pending.splice(ordinary === -1 ? 0 : ordinary,1);
+    const weaker = session.pending.findIndex(event => event.kind === "menu" || event.kind === "paste");
+    if (weaker === -1 && (kind === "menu" || kind === "paste")) return;
+    const replace = weaker === -1
+      ? session.pending.findIndex(event => event.kind !== "login" && event.kind !== "logout" && event.kind !== "rapid")
+      : weaker;
+    if (replace === -1) return;
+    session.pending.splice(replace,1);
   }
   session.pending.push({kind,place,at:now});
-  securitySchedule(session,kind === "login" ? 1200 : 12000);
+  if (kind === "rapid") {
+    clearTimeout(session.timer);
+    session.timer = null;
+  }
+  securitySchedule(session,kind === "rapid" ? 0 : kind === "login" ? 1200 : 45000);
 }
 
 function securitySchedule(session, delay) {
@@ -3818,29 +3823,6 @@ function securityProtect(scope) {
     }
     surface.querySelectorAll("img").forEach(image => {
       image.draggable = false;
-      if (!image.dataset.djObserved) {
-        image.dataset.djObserved = "1";
-        if (!("IntersectionObserver" in window)) return;
-        securityMediaObserver ??= new IntersectionObserver(entries => {
-          for (const {target,isIntersecting} of entries) {
-            if (!isIntersecting) continue;
-            securityMediaObserver.unobserve(target);
-            const viewed = () => {
-              const session = securitySession;
-              if (!securityStudent() || !target.isConnected || !target.naturalWidth) return;
-              const key = target.currentSrc || target.src;
-              if (!session.mediaSeen.has(key)) {
-                if (session.mediaSeen.size >= 500) session.mediaSeen.clear();
-                session.mediaSeen.add(key);
-                securityRecord("image");
-              }
-            };
-            if (target.complete) viewed();
-            else target.addEventListener("load",viewed,{once:true});
-          }
-        });
-        securityMediaObserver.observe(image);
-      }
     });
     surface.querySelectorAll("audio").forEach(audio => {
       audio.setAttribute("controlslist","nodownload");
@@ -3858,9 +3840,14 @@ function securityEditable(target) {
 document.addEventListener("contextmenu",event => {
   if (!securityStudent() || !securityBoundary(event.target) || securityEditable(event.target)) return;
   event.preventDefault();
-  securityRecord("menu");
-  if (event.target.closest("img")) securityRecord("imageSave","Image context menu");
-  else if (event.target.closest("audio,.audio-row")) securityRecord("audioSave","Audio context menu");
+  const now = Date.now();
+  const session = securitySession;
+  session.menuAttempts = session.menuAttempts.filter(at => now-at < 15000);
+  session.menuAttempts.push(now);
+  if (session.menuAttempts.length >= 3) {
+    session.menuAttempts.length = 0;
+    securityRecord("menu","3 context menu attempts within 15 seconds");
+  }
 },true);
 
 document.addEventListener("dragstart",event => {
@@ -3902,15 +3889,14 @@ window.addEventListener("keydown",event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   if (event.repeat) return;
-  securityRecord(key === "v" ? "paste" : key === "c" || key === "x" ? "copy" : "shortcut",key === "s" ? "Save shortcut" : key === "u" ? "View source shortcut" : "");
   if (key === "s" && event.target instanceof Element && event.target.closest("img,.image-viewer")) {
     securityRecord("imageSave","Save shortcut");
+  } else {
+    securityRecord(key === "v" ? "paste" : key === "c" || key === "x" ? "copy" : "shortcut",
+      key === "s" ? "Save shortcut" : key === "u" ? "View source shortcut" : "");
   }
 },true);
 
-document.addEventListener("playing",event => {
-  if (securityStudent() && event.target.matches?.("audio") && securityBoundary(event.target)) securityRecord("audio");
-},true);
 window.addEventListener("online",() => { if (securitySession) securitySchedule(securitySession,0); });
 window.addEventListener("pagehide",() => { if (securitySession) void securityFlush(securitySession); });
 
