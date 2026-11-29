@@ -4159,7 +4159,10 @@ function securityFingerRiskWindows(events) {
   return windows;
 }
 
-const SECURITY_POLICY = {autoWarn:false,autoBlock:false,warnPoints:8,blockPoints:20};
+const SECURITY_POLICY = {autoWarn:false,autoBlock:false};
+const SECURITY_DAY_MS = 86400000;
+const SECURITY_NEPAL_OFFSET_MS = 345*60000;
+const securityNepalDay = now => Math.floor((now+SECURITY_NEPAL_OFFSET_MS)/SECURITY_DAY_MS)*SECURITY_DAY_MS-SECURITY_NEPAL_OFFSET_MS;
 const securityActions = uid => collection(db,"users",uid,"securityActions");
 const securityViewButton = uid => `<button data-security-uid="${esc(uid)}">Security profile</button>`;
 const securityRisk = row => Number(row.riskPoints)||0;
@@ -4170,10 +4173,10 @@ function securityAdminHTML() {
     <div class="dj-security-stats" id="securityStats" aria-live="polite">Loading activity totals…</div>
     <form id="securityPolicyForm" class="dj-security-actions">
       <label><input type="checkbox" name="autoWarn"> Auto warning</label>
-      <label><input type="checkbox" name="autoBlock"> Auto block for 30 minutes</label>
+      <label><input type="checkbox" name="autoBlock"> Auto temporary block</label>
       <button type="submit" class="btn btn-primary btn-sm" disabled>Save automation</button>
     </form>
-    <p class="muted small">Automation runs while an admin keeps this tab open. Warnings start at 8 points. Auto blocks require 20 points and at least four stronger signals in one report. Browser capture signals are for manual review.</p>
+    <p class="muted small">Automation runs while this tab is open. Daily risk resets at midnight in Nepal. Each recorded three-finger touch adds 1 point. At 4 points the student receives a warning, at 8 points a 1-hour block, and at 12 points a 24-hour block, when enabled.</p>
     <p id="securityStatus" class="muted small" role="status"></p>
   </section>
   <section class="card dj-security mt-2"><h3>Recent security alerts</h3><div id="securityAlerts">Loading alerts…</div></section>
@@ -4184,6 +4187,8 @@ function securityAdminHTML() {
 function securityCloseAdmin() {
   if (!securityAdminPanel) return;
   securityAdminPanel.unsubscribe.forEach(stop => stop());
+  securityAdminPanel.stopDaily?.();
+  clearTimeout(securityAdminPanel.dayTimer);
   clearInterval(securityAdminPanel.presenceTimer);
   securityAdminPanel = null;
 }
@@ -4202,7 +4207,7 @@ function securityAlertRow(row) {
 
 function securityBindAdmin() {
   securityCloseAdmin();
-  const panel = securityAdminPanel = {unsubscribe:[],policy:null,seen:new Set(),
+  const panel = securityAdminPanel = {unsubscribe:[],policy:null,seen:new Set(),daily:new Map(),dailyJobs:new Map(),
     alerts:[],presence:[],blockedCursors:[null,null],blockedDone:[false,false]};
   const status = $("securityStatus");
   const form = $("securityPolicyForm");
@@ -4225,7 +4230,7 @@ function securityBindAdmin() {
     form.elements.autoWarn.checked = panel.policy.autoWarn;
     form.elements.autoBlock.checked = panel.policy.autoBlock;
     form.querySelector("button").disabled = false;
-    securityRunAutomation(panel);
+    securityWatchDaily(panel);
   },fail));
   const alertsQuery = query(reports,orderBy("riskAt","desc"),limit(25));
   const presenceQuery = () => query(users,where("lastSeen",">",new Date(Date.now()-420000)),orderBy("lastSeen","desc"),limit(25));
@@ -4235,7 +4240,6 @@ function securityBindAdmin() {
     panel.alerts = snap.docs.map(item => ({uid:item.id,...item.data()}));
     root.innerHTML = panel.alerts.length ? panel.alerts.map(securityAlertRow).join("") : "<p>No suspicious activity reported.</p>";
     securityBindProfiles(root);
-    if (!snap.metadata.fromCache) securityRunAutomation(panel);
   }
   function applyPresence(snap) {
     panel.presence = snap.docs.map(item => ({uid:item.id,...item.data()}));
@@ -4333,23 +4337,94 @@ function securityBindAdmin() {
   panel.refresh();
 }
 
-function securityRunAutomation(panel) {
-  if (securityAdminPanel !== panel || !state.isAdmin || !panel.policy || (!panel.policy.autoWarn && !panel.policy.autoBlock)) return;
-  for (const row of panel.alerts) {
-    if (Date.now()-securityMs(row.riskAt) > SECURITY_WINDOW || !row.riskId || panel.seen.has(row.riskId)) continue;
-    const block = panel.policy.autoBlock && securityRisk(row) >= SECURITY_POLICY.blockPoints && row.riskSevere >= 4;
-    const warn = panel.policy.autoWarn && securityRisk(row) >= SECURITY_POLICY.warnPoints && row.riskSevere >= 2;
-    if (!block && !warn) continue;
-    if (panel.seen.size >= 500) panel.seen.clear();
-    panel.seen.add(row.riskId);
-    const reason = `Automated flag from repeated browser signals (risk ${securityRisk(row)}).`;
-    void securityAction(row.uid,block ? "auto-block" : "auto-warning",reason,30,row).catch(error => {
+function securityWatchDaily(panel) {
+  if (securityAdminPanel !== panel || !state.isAdmin) return;
+  const day = securityNepalDay(Date.now());
+  const enabled = panel.policy?.autoWarn || panel.policy?.autoBlock;
+  if (!enabled || panel.watchedDay !== day || !panel.stopDaily) {
+    panel.stopDaily?.();
+    clearTimeout(panel.dayTimer);
+    panel.stopDaily = null;
+    panel.watchedDay = day;
+    panel.daily.clear();
+    panel.seen.clear();
+    panel.dailyRows = [];
+    if (!enabled) return;
+    const source = query(collection(db,"securityActivity"),where("riskAt",">=",new Date(day)));
+    panel.stopDaily = onSnapshot(source,{includeMetadataChanges:true},snap => {
+      if (securityAdminPanel !== panel || panel.watchedDay !== day || snap.metadata.fromCache) return;
+      panel.dailyRows = snap.docs.map(item=>({uid:item.id,...item.data()}));
+      securityRunAutomation(panel,panel.dailyRows,day);
+    },error => {
       if (securityAdminPanel === panel) $("securityStatus").textContent = "Automation error: " + error.message;
     });
+    panel.dayTimer = setTimeout(()=>securityWatchDaily(panel),Math.max(0,day+SECURITY_DAY_MS-Date.now()+100));
+  } else {
+    securityRunAutomation(panel,panel.dailyRows,day);
   }
 }
 
-function securityAction(uid,action,message = "",minutes = 30,risk = null) {
+function securityRunAutomation(panel,rows,day) {
+  if (securityAdminPanel !== panel || !state.isAdmin || !panel.policy || (!panel.policy.autoWarn && !panel.policy.autoBlock)) return;
+  for (const row of rows) {
+    const checkKey = `${row.riskId}:${panel.policy.autoWarn}:${panel.policy.autoBlock}`;
+    if (securityMs(row.riskAt) < day || !row.riskId || panel.seen.has(checkKey)) continue;
+    panel.seen.add(checkKey);
+    const job = (panel.dailyJobs.get(row.uid) || Promise.resolve()).then(async () => {
+      if (securityAdminPanel !== panel || panel.watchedDay !== day) return;
+      const daily = await securityLoadDailyRisk(row.uid,day,panel.daily.get(row.uid),row.riskId);
+      if (securityAdminPanel !== panel || panel.watchedDay !== day) return;
+      panel.daily.set(row.uid,daily);
+      if (securityAutomationDecision(daily.points,panel.policy)) {
+        await securityAction(row.uid,"","",60,{...row,daily});
+      }
+    }).catch(error => {
+      panel.seen.delete(checkKey);
+      if (securityAdminPanel === panel) $("securityStatus").textContent = "Automation error: " + error.message;
+    }).finally(()=>{
+      if (panel.dailyJobs.get(row.uid) === job) panel.dailyJobs.delete(row.uid);
+    });
+    panel.dailyJobs.set(row.uid,job);
+  }
+}
+
+function securityDailyReportScore(activity) {
+  const events = securityReportEvents(activity.eventDetails);
+  const captureCount = events.filter(securityCaptureData).length;
+  const recordedTouches = [...securityFingerRiskWindows(events).values()].reduce((n,count)=>n+count,0);
+  const touches = Math.min(Number(activity.counts?.menu)||0,recordedTouches);
+  const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount);
+  return {points:Math.max(0,points || 0),touches};
+}
+
+async function securityLoadDailyRisk(uid,day,cached,riskId) {
+  const daily = cached?.day === day ? {...cached} : {day,points:0,touches:0,cursor:null,riskId:""};
+  if (!riskId || daily.riskId === riskId) return daily;
+  const source = collection(securityActivityRef(uid),"events");
+  while (true) {
+    const page = await getDocsFromServer(query(source,where("createdAt",">=",new Date(day)),
+      where("createdAt","<",new Date(day+SECURITY_DAY_MS)),orderBy("createdAt"),
+      ...(daily.cursor ? [startAfter(daily.cursor)] : []),limit(100)));
+    for (const item of page.docs) {
+      const report = item.data();
+      const score = securityDailyReportScore(report);
+      daily.points += score.points;
+      daily.touches += score.touches;
+      if (report.suspicious > 0) daily.riskId = item.id;
+      daily.cursor = item;
+    }
+    if (page.size < 100) return daily;
+  }
+}
+
+function securityAutomationDecision(points,policy,appliedStage = 0) {
+  if (policy?.autoBlock === true && points >= 12 && appliedStage < 3) return {action:"auto-24-hour-block",stage:3};
+  if (policy?.autoBlock === true && points >= 8 && appliedStage < 2) return {action:"auto-block",stage:2};
+  if (policy?.autoWarn === true && points >= 4 && appliedStage < 1) return {action:"auto-warning",stage:1};
+  return null;
+}
+
+function securityAction(uid,requestedAction,requestedMessage = "",minutes = 30,risk = null) {
   if (!state.isAdmin) throw new Error("Admin access is required.");
   const actor = requireSession();
   const profile = doc(db,"users",uid);
@@ -4359,35 +4434,35 @@ function securityAction(uid,action,message = "",minutes = 30,risk = null) {
     if (state.user?.uid !== actor || !state.isAdmin || !snap.exists()) throw new Error("Student account unavailable.");
     const current = snap.data();
     if (current.role === "admin" || current.email === ADMIN_EMAIL) throw new Error("Choose a student account.");
+    let action = requestedAction;
+    let message = requestedMessage;
+    let stage = 0;
     if (risk) {
       const [config,latest] = await Promise.all([
         transaction.get(securityPolicyRef()),transaction.get(securityActivityRef(uid))
       ]);
-      const policyKey = action === "auto-block" ? "autoBlock" : "autoWarn";
-      if (config.data()?.[policyKey] !== true || latest.data()?.riskId !== risk.riskId ||
-        current.securityLastAuto === risk.riskId || securityIsBlocked(current) ||
-        securityMs(risk.riskAt) <= securityMs(current.securityResetAt) ||
-        Date.now()-securityMs(current.securityLastAutoAt) < SECURITY_WINDOW) return;
-      const report = await transaction.get(doc(securityActivityRef(uid),"events",risk.riskId));
-      if (!report.exists()) return;
-      const activity = report.data();
-      const events = securityReportEvents(activity.eventDetails);
-      const captureCount = events.filter(securityCaptureData).length;
-      const touchCount = [...securityFingerRiskWindows(events).values()].reduce((n,count)=>n+count,0);
-      const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount)
-        - Math.min(Number(activity.counts?.menu)||0,touchCount);
-      const threshold = action === "auto-block" ? SECURITY_POLICY.blockPoints : SECURITY_POLICY.warnPoints;
-      if (points < threshold || Number(activity.severe) < (action === "auto-block" ? 4 : 2)) return;
-      message = `Automated flag from repeated browser signals (risk ${points}).`;
+      const policy = config.data();
+      const daily = risk.daily;
+      if (daily.day !== securityNepalDay(Date.now()) || daily.riskId !== risk.riskId ||
+        latest.data()?.riskId !== risk.riskId || current.status === "blocked" ||
+        securityMs(risk.riskAt) <= securityMs(current.securityResetAt)) return;
+      const applied = current.securityAutoDay === daily.day ? Number(current.securityAutoStage)||0 : 0;
+      const decision = securityAutomationDecision(daily.points,policy,applied);
+      if (!decision) return;
+      action = decision.action;
+      stage = decision.stage;
+      message = `Daily risk: ${daily.points} points (${daily.touches} recorded three-finger touches).`;
     }
     const patch = {};
     const createdAt = serverTimestamp();
     if (action === "warning" || action === "auto-warning") Object.assign(patch,{
       securityWarningCount:increment(1),securityWarning:message,securityWarningAt:createdAt
     });
-    if (action === "temporary-block" || action === "auto-block") {
+    if (action === "temporary-block" || action === "auto-block" || action === "auto-24-hour-block") {
       if (current.status === "blocked") throw new Error("Unblock the permanent restriction first.");
-      patch.securityBlockUntil = new Date(Date.now()+minutes*60000);
+      const expires = Date.now()+(action === "auto-24-hour-block" ? 1440 : minutes)*60000;
+      patch.securityBlockUntil = new Date(action !== "temporary-block"
+        ? Math.max(expires,securityMs(current.securityBlockUntil)||0) : expires);
     }
     if (action === "permanent-block" || action === "unblock") {
       patch.status = action === "unblock" ? "active" : "blocked";
@@ -4396,7 +4471,8 @@ function securityAction(uid,action,message = "",minutes = 30,risk = null) {
     }
     if (action === "reset-warnings") Object.assign(patch,{securityWarningCount:0,securityWarning:"",
       securityWarningAt:null,securityResetAt:createdAt});
-    if (risk) Object.assign(patch,{securityLastAuto:risk.riskId,securityLastAutoAt:createdAt});
+    if (risk) Object.assign(patch,{securityLastAuto:risk.riskId,securityLastAutoAt:createdAt,
+      securityAutoDay:risk.daily.day,securityAutoStage:stage});
     transaction.update(profile,patch);
     transaction.set(history,{createdAt,actor,action,message,until:patch.securityBlockUntil || null,
       riskId:risk?.riskId || ""});
@@ -4474,6 +4550,7 @@ async function securityOpenStudent(uid) {
         "Restricted until " + securityWhen(profile.securityBlockUntil) : "Active"}</p>
       <p class="small">Warnings ${profile.securityWarningCount||0} · Copy attempts ${stats.copyCount||0} ·
         Suspicious activities ${stats.totalSuspicious||0} · Latest risk ${securityRisk(stats)}</p>
+      <p class="small" id="securityStudentDailyRisk" role="status">Loading today’s risk points…</p>
       <p class="muted small">Times are shown in Nepal time. Browser and device details appear in activity reports. IP unavailable.</p>
       <form id="securityStudentForm" class="dj-security">
         <label>Action<select class="input" name="action">
@@ -4500,6 +4577,14 @@ async function securityOpenStudent(uid) {
     const duration = $("securityDuration");
     const custom = $("securityCustom");
     const status = $("securityStudentStatus");
+    const dailyOutput = $("securityStudentDailyRisk");
+    const day = securityNepalDay(Date.now());
+    const currentRiskId = securityMs(stats.riskAt) >= day ? stats.riskId : "";
+    void securityLoadDailyRisk(uid,day,securityAdminPanel?.daily.get(uid),currentRiskId).then(daily=>{
+      if (dailyOutput.isConnected) dailyOutput.textContent = `Today’s risk: ${daily.points} points · ${daily.touches} recorded three-finger touches`;
+    }).catch(error=>{
+      if (dailyOutput.isConnected) dailyOutput.textContent = "Today’s risk is unavailable: "+error.message;
+    });
     $("securityRefreshStudent").onclick = () => securityOpenStudent(uid);
     form.elements.action.onchange = () => { duration.hidden = form.elements.action.value !== "temporary-block"; };
     form.elements.duration.onchange = () => { custom.hidden = form.elements.duration.value !== "custom"; };
