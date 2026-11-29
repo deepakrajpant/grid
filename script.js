@@ -3650,6 +3650,7 @@ function securityStop() {
   securityUnsubscribe = null;
   clearTimeout(securityExpiry);
   clearTimeout(securitySession?.timer);
+  for (const entry of securitySession?.fingerWindows?.values() || []) clearTimeout(entry.timer);
   securitySession = null;
   securityCloseAdmin();
 }
@@ -3780,6 +3781,7 @@ function securityFlush(session,force = false) {
 async function securityLogOut() {
   const session = securitySession;
   if (!session) return;
+  securityDrainFingerWindows(session);
   securityRecord("logout");
   // Preserve ordinary sign-out even when offline, or when another tab owns the write window.
   const flush = async () => {
@@ -3902,7 +3904,12 @@ window.addEventListener("keydown",event => {
 },true);
 
 window.addEventListener("online",() => { if (securitySession) securitySchedule(securitySession,0); });
-window.addEventListener("pagehide",() => { if (securitySession) void securityFlush(securitySession); });
+window.addEventListener("pagehide",() => {
+  const session = securitySession;
+  if (!session) return;
+  securityDrainFingerWindows(session);
+  void securityFlush(session);
+});
 
 /* Browser-observed capture signals. The browser does not confirm an OS screenshot. */
 const SECURITY_CAPTURE_METHODS = {
@@ -4059,6 +4066,78 @@ document.addEventListener("touchmove",securityTouchMove,securityTouchOptions);
 for (const name of ["touchend","touchcancel"]) {
   document.addEventListener(name,()=>{securityTouchGesture = null;},securityTouchOptions);
 }
+
+const SECURITY_FINGER_WINDOW = 10000;
+
+function securityQueueFingerWindow(session,key,entry) {
+  clearTimeout(entry.timer);
+  session.fingerWindows.delete(key);
+  if (securitySession !== session || !entry.count || session.pending.length >= 80) return;
+  // The existing neutral media counter keeps touch observations out of the risk score.
+  const {screen,set,bucketAt,count,totalMs,maxMs,interrupted} = entry;
+  session.pending.push({
+    kind:"image",at:bucketAt,place:screen,
+    threeFinger:{screen,set,bucketAt,count,totalMs,maxMs,interrupted}
+  });
+  securitySchedule(session,0);
+}
+
+function securityFinishFingerTouch(session,interrupted = false) {
+  const active = session?.fingerTouch;
+  if (!active) return;
+  session.fingerTouch = null;
+  const {entry,key,started} = active;
+  const duration = Math.max(0,Math.round(performance.now()-started));
+  entry.count++;
+  entry.totalMs += duration;
+  entry.maxMs = Math.max(entry.maxMs,duration);
+  if (interrupted) entry.interrupted++;
+  if (!entry.timer) {
+    entry.timer = setTimeout(()=>{
+      entry.timer = null;
+      if (session.fingerTouch?.entry !== entry) securityQueueFingerWindow(session,key,entry);
+    },Math.max(0,entry.bucketAt+SECURITY_FINGER_WINDOW-Date.now()));
+  }
+}
+
+function securityDrainFingerWindows(session) {
+  securityFinishFingerTouch(session,true);
+  for (const [key,entry] of session.fingerWindows || []) {
+    securityQueueFingerWindow(session,key,entry);
+  }
+}
+
+function securityObserveFingerCount(event) {
+  if (!event.isTrusted || !securityStudent()) return;
+  const session = securitySession;
+  const count = event.touches.length;
+  if (count !== 3 || event.type === "touchcancel") {
+    securityFinishFingerTouch(session,event.type === "touchcancel");
+    return;
+  }
+  if (session.fingerTouch || !securityBoundary(event.target)) return;
+  const contexts = securityCaptureContext("three-finger");
+  if (!contexts) return;
+  const touchedSet = Number(securityBoundary(event.target).dataset?.djSet);
+  const {screen,set} = contexts.find(context=>context.set === touchedSet) || contexts[0];
+  const at = Date.now();
+  const bucketAt = Math.floor(at/SECURITY_FINGER_WINDOW)*SECURITY_FINGER_WINDOW;
+  const key = `${bucketAt}:${screen}:${set}`;
+  session.fingerWindows ??= new Map();
+  let entry = session.fingerWindows.get(key);
+  if (!entry) {
+    entry = {screen,set,bucketAt,count:0,totalMs:0,maxMs:0,interrupted:0};
+    session.fingerWindows.set(key,entry);
+  }
+  session.fingerTouch = {entry,key,started:performance.now()};
+}
+
+for (const name of ["touchstart","touchend","touchcancel"]) {
+  document.addEventListener(name,securityObserveFingerCount,securityTouchOptions);
+}
+document.addEventListener("visibilitychange",()=>{
+  if (document.visibilityState === "hidden") securityFinishFingerTouch(securitySession,true);
+});
 
 const SECURITY_POLICY = {autoWarn:false,autoBlock:false,warnPoints:8,blockPoints:20};
 const securityActions = uid => collection(db,"users",uid,"securityActions");
@@ -4309,10 +4388,21 @@ function securityTimelineHTML(row,action) {
       ${row.until ? `<p>Until ${securityWhen(row.until)}</p>` : ""}</article>`;
   }
   const events = securityReportEvents(row.eventDetails);
+  const fingers = events.filter(event=>event?.kind === "image" && event.threeFinger).map(event=>event.threeFinger)
+    .filter(item=>typeof item.screen === "string" && Object.hasOwn(SECURITY_SCREEN_LABELS,item.screen) &&
+      Number.isInteger(item.set) && defaultSets[item.set] &&
+      [item.bucketAt,item.count,item.totalMs,item.maxMs,item.interrupted].every(n=>Number.isSafeInteger(n) && n>=0) &&
+      item.count>0 && item.totalMs>=item.maxMs && item.interrupted<=item.count);
+  const duration = ms => (ms/1000).toFixed(2)+" s";
+  const fingersHTML = fingers.length ? `<div class="dj-security-event"><b>Three-finger touch summary</b>
+    ${fingers.map(item=>`<p class="small">${securityWhen(item.bucketAt)} · 10-second window · Set ${item.set} ·
+      ${SECURITY_SCREEN_LABELS[item.screen]} · ${item.count} touches · Total ${duration(item.totalMs)} ·
+      Longest ${duration(item.maxMs)}${item.interrupted ? " · "+item.interrupted+" interrupted" : ""}</p>`).join("")}</div>` : "";
   return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0} · ${events.length} signals</summary>
     <p class="small muted">Browser ${esc(row.browser || "Unavailable")} · Device ${esc(row.device || "Unavailable")}</p>
     ${securityCaptureReportHTML(events)}
-    <ul>${events.filter(event => event && typeof event.kind === "string" && Object.hasOwn(SECURITY_LABELS,event.kind) &&
+    ${fingersHTML}
+    <ul>${events.filter(event => event && !event.threeFinger && typeof event.kind === "string" && Object.hasOwn(SECURITY_LABELS,event.kind) &&
       typeof event.at === "number" && typeof event.place === "string").map(event =>
       `<li>${securityWhen(event.at)} · ${securityCaptureData(event) ? SECURITY_CAPTURE_METHODS[event.capture.method] : SECURITY_LABELS[event.kind]}${event.place ? " · " + esc(event.place) : ""}</li>`).join("")}</ul></details>`;
 }
