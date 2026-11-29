@@ -1250,7 +1250,7 @@ function renderReview() {
       if (!items.length) return "";
       return `<h3 class="mt-2 mb-1" style="color:var(--purple);font-size:12px;letter-spacing:.8px;text-transform:uppercase">${esc(s.name)}</h3>
         ${items.map(it => `
-          <div class="card q-card mb-1" style="border-left:4px solid ${it.yourAns === it.correctAns ? "var(--green)" : "var(--red)"}">
+          <div class="card q-card mb-1" data-dj-set="${Number(r.setIdx)}" data-dj-question="${esc(SECTIONS.find(section=>section.short===s.short)?.key || "")}:${Number(it.idx)+1}" style="border-left:4px solid ${it.yourAns === it.correctAns ? "var(--green)" : "var(--red)"}">
             <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px">Q${it.idx + 1}${it.yourAns == null ? " · not answered" : ""}</div>
             <div class="q-text">${esc(it.q)}</div>${it.p ? `<div class="passage">${passageHTML(it.p)}</div>` : ""}
             ${it.img ? `<img src="${esc(it.img)}" loading="lazy" style="width:100%;border-radius:10px;margin-bottom:8px" onerror="this.style.display='none'">` : ""}
@@ -1391,7 +1391,7 @@ function renderBookmarks() {
       const sec = set.sections.find(s => s.key === bm.section); if (!sec) return "";
       const q = bm.id ? sec.questions.find(q=>q.id===bm.id) : sec.questions[bm.qi];
       if (!q) return `<div class="card mb-1 flex-between"><span>Set ${set.number} · Question unavailable</span><button class="btn btn-sm btn-ghost" data-rm-bm="${i}">Remove</button></div>`;
-      return `<div class="card q-card mb-1">
+      return `<div class="card q-card mb-1" data-dj-set="${Number(bm.set)}" data-dj-question="${esc(sec.key)}:${Number(q.originalIndex ?? bm.qi)+1}">
         <div class="flex-between mb-1">
           <span class="badge badge-info">Set ${set.number} · ${sec.short}</span>
           <button class="btn btn-sm btn-ghost" data-rm-bm="${i}">Remove</button>
@@ -3236,7 +3236,7 @@ function openQuestionReport() {
 
 function bindMedia(){
  prefetchUpcoming();
- document.querySelectorAll("[data-image-zoom]").forEach(b=>b.onclick=()=>{const img=b.parentElement.querySelector("img");if(img?.naturalWidth)openImageZoom(img.src);});
+ document.querySelectorAll("[data-image-zoom]").forEach(b=>b.onclick=()=>{const img=b.parentElement.querySelector("img");if(img?.naturalWidth)openImageZoom(img.src,img.closest(".q-card"));});
 
  document.querySelectorAll("[data-report]").forEach(button => button.onclick = openQuestionReport);
  document.querySelectorAll("[data-question-img]").forEach(img=>{img.onerror=()=>{img.style.visibility="hidden";const e=img.parentElement.querySelector(".image-error");if(e)e.hidden=false;};});
@@ -3273,11 +3273,14 @@ function prefetchUpcoming(){
  upcoming.forEach(q=>void warmQuestion(q));
 }
 
-function openImageZoom(src){
+function openImageZoom(src,card){
  const dialog=document.createElement("dialog");dialog.className="image-viewer";
  dialog.innerHTML=`<div class="zoom-toolbar"><button type="button" data-scale aria-label="Zoom in">⊕</button><button type="button" data-close aria-label="Zoom out and close">⊖ Close</button></div><div class="zoom-scroll"><img src="${esc(src)}" alt="Enlarged question image"></div>`;
  document.body.append(dialog);let large=false;const button=dialog.querySelector("[data-scale]");button.onclick=()=>{large=!large;dialog.classList.toggle("magnified",large);button.textContent=large?"⊖":"⊕";button.setAttribute("aria-label",large?"Zoom out":"Zoom in");};
- dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();securityProtect(dialog);
+ dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+  if (card?.dataset.djSet) dialog.dataset.djSet = card.dataset.djSet;
+  if (card?.dataset.djQuestion) dialog.dataset.djQuestion = card.dataset.djQuestion;
+  dialog.showModal();securityProtect(dialog);
 }
 async function copyText(value){try{await navigator.clipboard.writeText(value);toast("Copied","ok");}catch{modal("Copy this value",`<input class="input" readonly value="${esc(value)}" onclick="this.select()">`);}}
 async function openPayment(planId){
@@ -3580,9 +3583,10 @@ const SECURITY_LABELS = {
   image:"Image viewed", audio:"Audio played", rapid:"Rapid question requests"
 };
 const SECURITY_SCORES = {copy:2,paste:1,menu:1,imageSave:2,audioSave:2,shortcut:2,rapid:8};
-const SECURITY_INTERVAL = 120000;
+const SECURITY_INTERVAL = 30500;
+const SECURITY_REPORT_DELAY = 30000;
 const SECURITY_WINDOW = 300000;
-const SECURITY_SCREENS = new Set(["exam","practice","review","bookmarks"]);
+const SECURITY_SCREENS = new Set(["exam","practice","review","bookmarks","result"]);
 let securitySession, securityUnsubscribe, securityExpiry, securityAdminPanel;
 const securityActivityRef = uid => doc(db,"securityActivity",uid);
 const securityPolicyRef = () => doc(db,"securitySettings","policy");
@@ -3603,7 +3607,7 @@ function securityStart(user) {
   try { device = deviceId(); } catch {}
   const session = securitySession = {
     uid:user.uid, device, browser:navigator.userAgent.slice(0,300),
-    pending:[], lastSignal:new Map(), menuAttempts:[], bankReads:[],
+    pending:[], lastSignal:new Map(), bankReads:[],
     until:0, nextFlush:0, blocked:securityIsBlocked(state.profile)
   };
   // A restored tab session is distinct from a new authentication.
@@ -3692,8 +3696,8 @@ function securityBlockedHTML() {
     <button class="btn btn-ghost mt-2" id="securityLogout">Logout</button></div></main>`;
 }
 
-function securityRecord(kind, detail = "") {
-  if (!securityStudent() || (!Object.hasOwn(SECURITY_SCORES,kind) && kind !== "login" && kind !== "logout")) return;
+function securityRecord(kind, detail = "", capture) {
+  if (!securityStudent() || !["copy","imageSave","audioSave","shortcut","rapid","login","logout"].includes(kind)) return;
   const session = securitySession;
   if (kind === "logout" && session.pending.some(event => event.kind === "logout")) return;
   const now = Date.now();
@@ -3701,25 +3705,21 @@ function securityRecord(kind, detail = "") {
   const q = ex?.sections[ex.si]?.questions[ex.qi];
   const place = [state.screen, q ? `set_${q.set} / ${q.section} / Q${(q.originalIndex ?? ex.qi)+1}` : "", detail]
     .filter(Boolean).join(" · ").slice(0,180);
-  const last = session.lastSignal.get(kind);
-  const gap = kind === "menu" ? SECURITY_INTERVAL : kind === "paste" ? 15000 : 2000;
-  if (kind !== "logout" && last && now-last < gap) return;
-  session.lastSignal.set(kind,now);
+  const key = capture ? `${capture.method}:${capture.set}` : kind;
+  const last = session.lastSignal.get(key);
+  if (kind !== "logout" && last && now-last < 2000) return;
+  session.lastSignal.set(key,now);
   if (session.pending.length >= 80) {
-    const weaker = session.pending.findIndex(event => event.kind === "menu" || event.kind === "paste");
-    if (weaker === -1 && (kind === "menu" || kind === "paste")) return;
-    const replace = weaker === -1
-      ? session.pending.findIndex(event => event.kind !== "login" && event.kind !== "logout" && event.kind !== "rapid")
-      : weaker;
+    const replace = session.pending.findIndex(event => event.kind !== "login" && event.kind !== "logout" && event.kind !== "rapid");
     if (replace === -1) return;
     session.pending.splice(replace,1);
   }
-  session.pending.push({kind,place,at:now});
+  session.pending.push(capture ? {kind,place,at:now,capture} : {kind,place,at:now});
   if (kind === "rapid") {
     clearTimeout(session.timer);
     session.timer = null;
   }
-  securitySchedule(session,kind === "rapid" ? 0 : kind === "login" ? 1200 : 45000);
+  securitySchedule(session,kind === "rapid" ? 0 : kind === "login" ? 1200 : SECURITY_REPORT_DELAY);
 }
 
 function securitySchedule(session, delay) {
@@ -3748,7 +3748,12 @@ function securityFlush(session,force = false) {
   const report = doc(collection(summary,"events"));
   const updatedAt = serverTimestamp();
   const batch = writeBatch(db);
-  batch.set(report,{createdAt:updatedAt,eventDetails:JSON.stringify(events),counts,suspicious,severe,points,
+  const captureGroups = securityCaptureGroups(events);
+  const captureSummary = {
+    setSignals:captureGroups.reduce((n,group)=>n+group.signals,0),
+    uniqueQuestions:captureGroups.reduce((n,group)=>n+group.questions.size,0)
+  };
+  batch.set(report,{createdAt:updatedAt,eventDetails:JSON.stringify({events,captureSummary}),counts,suspicious,severe,points,
     device:session.device,browser:session.browser});
   const stats = {lastEvent:report.id,updatedAt,
     totalSuspicious:increment(suspicious),copyCount:increment(counts.copy)};
@@ -3757,6 +3762,7 @@ function securityFlush(session,force = false) {
   batch.set(summary,stats,{merge:true});
   session.nextFlush = Date.now()+SECURITY_INTERVAL;
   session.inFlight = batch.commit().then(() => {
+    session.nextFlush = Date.now()+SECURITY_INTERVAL;
     if (counts.login) {
       try { sessionStorage.setItem(session.loginKey,session.authTime); } catch {}
     }
@@ -3806,8 +3812,15 @@ function securityRateLimited() {
 
 function securityProtect(scope) {
   if (!securityStudent() || securityIsBlocked(state.profile) || !SECURITY_SCREENS.has(state.screen)) return;
-  const surfaces = scope.matches?.(".image-viewer") ? [scope] : scope.querySelectorAll(".q-card");
+  const surfaces = scope.matches?.(".image-viewer") ? [scope] : scope.querySelectorAll(".q-card,.result-card");
   for (const surface of surfaces) {
+    const ex = state.screen === "exam" ? state.exam : state.screen === "practice" ? state.practice : null;
+    const section = ex?.sections[ex.si];
+    const current = section?.questions[ex.qi];
+    if (current && !surface.dataset.djQuestion) {
+      surface.dataset.djSet = current.set || ex.set?.idx || "";
+      surface.dataset.djQuestion = `${current.section || section.key}:${(current.originalIndex ?? ex.qi)+1}`;
+    }
     if (!surface.hasAttribute("data-dj-protected")) {
       surface.setAttribute("data-dj-protected","");
       const watermark = document.createElement("div");
@@ -3840,20 +3853,11 @@ function securityEditable(target) {
 document.addEventListener("contextmenu",event => {
   if (!securityStudent() || !securityBoundary(event.target) || securityEditable(event.target)) return;
   event.preventDefault();
-  const now = Date.now();
-  const session = securitySession;
-  session.menuAttempts = session.menuAttempts.filter(at => now-at < 15000);
-  session.menuAttempts.push(now);
-  if (session.menuAttempts.length >= 3) {
-    session.menuAttempts.length = 0;
-    securityRecord("menu","3 context menu attempts within 15 seconds");
-  }
 },true);
 
 document.addEventListener("dragstart",event => {
   if (!securityStudent() || !securityBoundary(event.target) || !event.target.closest("img")) return;
   event.preventDefault();
-  securityRecord("imageSave","Image drag");
 },true);
 
 document.addEventListener("click",event => {
@@ -3875,7 +3879,7 @@ for (const kind of ["copy","cut","paste","selectstart"]) {
     const boundary = securityBoundary(event.target) || securityBoundary(anchor?.parentElement);
     if (!boundary) return;
     event.preventDefault();
-    if (kind !== "selectstart") securityRecord(kind === "paste" ? "paste" : "copy");
+    if (kind === "copy" || kind === "cut") securityRecord("copy");
   },true);
 }
 
@@ -3891,14 +3895,170 @@ window.addEventListener("keydown",event => {
   if (event.repeat) return;
   if (key === "s" && event.target instanceof Element && event.target.closest("img,.image-viewer")) {
     securityRecord("imageSave","Save shortcut");
-  } else {
-    securityRecord(key === "v" ? "paste" : key === "c" || key === "x" ? "copy" : "shortcut",
+  } else if (key !== "v") {
+    securityRecord(key === "c" || key === "x" ? "copy" : "shortcut",
       key === "s" ? "Save shortcut" : key === "u" ? "View source shortcut" : "");
   }
 },true);
 
 window.addEventListener("online",() => { if (securitySession) securitySchedule(securitySession,0); });
 window.addEventListener("pagehide",() => { if (securitySession) void securityFlush(securitySession); });
+
+/* Browser-observed capture signals. The browser does not confirm an OS screenshot. */
+const SECURITY_CAPTURE_METHODS = {
+  "print-screen":"Print Screen key received",
+  "three-finger":"Three-finger downward swipe"
+};
+let securityTouchGesture;
+
+function securityCaptureData(event) {
+  const capture = event?.capture;
+  if (event?.kind !== "imageSave" || typeof capture?.method !== "string" ||
+    !Object.hasOwn(SECURITY_CAPTURE_METHODS,capture.method) || !SECURITY_SCREENS.has(capture.screen)) return null;
+  return capture;
+}
+
+function securityReportEvents(details) {
+  try {
+    const decoded = JSON.parse(details);
+    const events = Array.isArray(decoded) ? decoded : decoded?.events;
+    return Array.isArray(events) ? events.slice(0,80) : [];
+  } catch { return []; }
+}
+
+function securityCaptureGroups(events) {
+  const groups = new Map();
+  for (const event of events) {
+    const capture = securityCaptureData(event);
+    if (!capture) continue;
+    const set = Number.isInteger(capture.set) && defaultSets[capture.set] ? capture.set : 0;
+    let group = groups.get(set);
+    if (!group) {
+      group = {set,signals:0,total:null,questions:new Map(),methods:new Map(),screens:new Map()};
+      groups.set(set,group);
+    }
+    group.signals++;
+    if (Number.isInteger(capture.total) && capture.total > 0 && capture.total <= 300) {
+      group.total = Math.max(group.total || 0,capture.total);
+    }
+    group.methods.set(capture.method,(group.methods.get(capture.method) || 0)+1);
+    group.screens.set(capture.screen,(group.screens.get(capture.screen) || 0)+1);
+    if (!Array.isArray(capture.questions)) continue;
+    const refs = new Set(capture.questions.slice(0,8));
+    for (const ref of refs) {
+      if (typeof ref === "string" && /^[a-z]{2}:\d{1,3}$/.test(ref)) {
+        group.questions.set(ref,(group.questions.get(ref) || 0)+1);
+      }
+    }
+  }
+  return [...groups.values()].sort((a,b)=>a.set-b.set);
+}
+
+function securityCaptureInView(element) {
+  const box = element.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop || 0;
+  const left = viewport?.offsetLeft || 0;
+  const bottom = top+(viewport?.height || window.innerHeight);
+  const right = left+(viewport?.width || window.innerWidth);
+  return Math.min(bottom,box.bottom)-Math.max(top,box.top) >= 24 &&
+    Math.min(right,box.right)-Math.max(left,box.left) >= 24 &&
+    getComputedStyle(element).visibility === "visible";
+}
+
+function securityCaptureContext(method) {
+  const screen = state.screen;
+  if (!securityStudent() || !SECURITY_SCREENS.has(screen) || securityIsBlocked(state.profile) ||
+    document.visibilityState !== "visible" || document.querySelector("#modal.show")) return null;
+  const zoom = document.querySelector("dialog.image-viewer[open][data-dj-protected]");
+  const cards = zoom ? [zoom] : [...document.querySelectorAll("#app [data-dj-protected]")].filter(securityCaptureInView);
+  const result = screen === "review" || screen === "result" ? loadResult() : null;
+  const ex = screen === "exam" ? state.exam : screen === "practice" ? state.practice : null;
+  const total = result ? Number(result.correct)+Number(result.wrong)+Number(result.unanswered)
+    : screen === "exam" ? ex?.sections.reduce((n,section)=>n+section.questions.length,0) : null;
+  const fallbackSet = result?.setIdx || ex?.set?.idx || 0;
+  const groups = new Map();
+  for (const card of cards) {
+    const set = Number(card.dataset.djSet) || fallbackSet;
+    if (!defaultSets[set]) continue;
+    if (!groups.has(set)) groups.set(set,new Set());
+    const question = card.dataset.djQuestion;
+    if (question && groups.get(set).size < 8) groups.get(set).add(question);
+  }
+  if (!groups.size && screen === "result" && defaultSets[fallbackSet]) groups.set(fallbackSet,new Set());
+  if (!groups.size) return null;
+  // A capture may intersect multiple sets on the bookmarks screen, and only the visible cards are counted.
+  return [...groups].slice(0,3).map(([set,questions]) => {
+    const knownTotal = total || Number(setMeta(set).questionCount);
+    return {method,screen,set,total:Number.isInteger(knownTotal) && knownTotal > 0 ? Math.min(knownTotal,300) : null,
+      questions:[...questions]};
+  });
+}
+
+function securityObserveCapture(method) {
+  const contexts = securityCaptureContext(method);
+  if (!contexts) return;
+  for (const capture of contexts) {
+    securityRecord("imageSave","Browser-observed capture signal",capture);
+  }
+}
+
+function securityPrintScreen(event) {
+  if (event.isTrusted && !event.repeat && (event.key === "PrintScreen" || event.code === "PrintScreen")) {
+    securityObserveCapture("print-screen");
+  }
+}
+window.addEventListener("keydown",securityPrintScreen,true);
+window.addEventListener("keyup",securityPrintScreen,true);
+
+function securityTouchStart(event) {
+  if (!event.isTrusted || !securityStudent() || !SECURITY_SCREENS.has(state.screen)) return;
+  const now = performance.now();
+  if (event.touches.length === 1 || (!securityTouchGesture && event.touches.length === 3)) {
+    securityTouchGesture = {session:securitySession, began:now,screen:state.screen};
+  }
+  const gesture = securityTouchGesture;
+  if (!gesture || gesture.session !== securitySession || gesture.screen !== state.screen) return;
+  if (event.touches.length > 3 || now-gesture.began > 150) {
+    securityTouchGesture = null;
+    return;
+  }
+  if (event.touches.length === 3) {
+    gesture.points = Array.from(event.touches,touch=>({id:touch.identifier,x:touch.clientX,y:touch.clientY}));
+    gesture.occurredOnContent = Boolean(securityBoundary(event.target));
+  }
+}
+
+function securityTouchMove(event) {
+  const gesture = securityTouchGesture;
+  if (!event.isTrusted || !gesture?.points || !gesture.occurredOnContent ||
+    gesture.session !== securitySession || gesture.screen !== state.screen || event.touches.length !== 3) return;
+  if (performance.now()-gesture.began > 750) {
+    securityTouchGesture = null;
+    return;
+  }
+  const current = new Map(Array.from(event.touches,touch=>[touch.identifier,touch]));
+  const movement = gesture.points.map(point=>{
+    const touch = current.get(point.id);
+    return touch ? {dx:touch.clientX-point.x,dy:touch.clientY-point.y} : {dx:Infinity,dy:0};
+  });
+  if (movement.some(move=>Math.abs(move.dx)>36 || move.dy < -8)) {
+    securityTouchGesture = null;
+    return;
+  }
+  if (movement.every(move=>move.dy>=72) &&
+    Math.max(...movement.map(move=>move.dy))-Math.min(...movement.map(move=>move.dy)) <= 40) {
+    securityTouchGesture = null;
+    securityObserveCapture("three-finger");
+  }
+}
+
+const securityTouchOptions = {capture:true,passive:true};
+document.addEventListener("touchstart",securityTouchStart,securityTouchOptions);
+document.addEventListener("touchmove",securityTouchMove,securityTouchOptions);
+for (const name of ["touchend","touchcancel"]) {
+  document.addEventListener(name,()=>{securityTouchGesture = null;},securityTouchOptions);
+}
 
 const SECURITY_POLICY = {autoWarn:false,autoBlock:false,warnPoints:8,blockPoints:20};
 const securityActions = uid => collection(db,"users",uid,"securityActions");
@@ -3914,7 +4074,7 @@ function securityAdminHTML() {
       <label><input type="checkbox" name="autoBlock"> Auto block for 30 minutes</label>
       <button type="submit" class="btn btn-primary btn-sm" disabled>Save automation</button>
     </form>
-    <p class="muted small">Automation runs while an admin keeps this tab open. Warnings start at 8 points. Auto blocks require 20 points and at least four stronger signals in the same report. Review the timeline before taking action.</p>
+    <p class="muted small">Automation runs while an admin keeps this tab open. Warnings start at 8 points. Auto blocks require 20 points and at least four stronger signals in one report. Browser capture signals are for manual review.</p>
     <p id="securityStatus" class="muted small" role="status"></p>
   </section>
   <section class="card dj-security mt-2"><h3>Recent security alerts</h3><div id="securityAlerts">Loading alerts…</div></section>
@@ -4085,6 +4245,14 @@ function securityAction(uid,action,message = "",minutes = 30,risk = null) {
         current.securityLastAuto === risk.riskId || securityIsBlocked(current) ||
         securityMs(risk.riskAt) <= securityMs(current.securityResetAt) ||
         Date.now()-securityMs(current.securityLastAutoAt) < SECURITY_WINDOW) return;
+      const report = await transaction.get(doc(securityActivityRef(uid),"events",risk.riskId));
+      if (!report.exists()) return;
+      const activity = report.data();
+      const captureCount = securityReportEvents(activity.eventDetails).filter(securityCaptureData).length;
+      const points = Number(activity.points)-2*Math.min(Number(activity.counts?.imageSave)||0,captureCount);
+      const threshold = action === "auto-block" ? SECURITY_POLICY.blockPoints : SECURITY_POLICY.warnPoints;
+      if (points < threshold || Number(activity.severe) < (action === "auto-block" ? 4 : 2)) return;
+      message = `Automated flag from repeated browser signals (risk ${points}).`;
     }
     const patch = {};
     const createdAt = serverTimestamp();
@@ -4109,6 +4277,30 @@ function securityAction(uid,action,message = "",minutes = 30,risk = null) {
   });
 }
 
+const SECURITY_SCREEN_LABELS = {exam:"Exam",practice:"Practice",review:"Answer review",result:"Results",bookmarks:"Bookmarks"};
+
+function securityCaptureReportHTML(events) {
+  const groups = securityCaptureGroups(events);
+  if (!groups.length) return "";
+  return groups.map(group => {
+    const set = group.set
+      ? `Set ${setNumber(group.set)} · ${GROUPS[groupFor(group.set)].label}`
+      : "Unknown set";
+    const questionRefs = [...group.questions].sort(([a],[b])=>a.localeCompare(b,"en",{numeric:true}));
+    const sources = [...group.screens].map(([screen,n])=>`${SECURITY_SCREEN_LABELS[screen]} ×${n}`).join(", ");
+    const methods = [...group.methods].map(([method,n])=>`${SECURITY_CAPTURE_METHODS[method]} ×${n}`).join(", ");
+    const coverage = questionRefs.length && group.total
+      ? (questionRefs.length >= group.total ? "All question positions represented" : "Some question positions represented")
+      : "";
+    return `<div class="dj-security-event"><b>${esc(set)}</b>
+      <p>${group.signals} capture signals · ${questionRefs.length}${group.total ? " / "+group.total : ""} distinct visible questions</p>
+      <p class="small muted">${esc(sources)} · ${esc(methods)}</p>
+      ${coverage ? `<p class="small">${coverage}</p>` : ""}
+      ${questionRefs.length ? `<p class="small">${questionRefs.map(([ref,n])=>esc(ref.replace(":"," Q").toUpperCase())+" ×"+n).join(", ")}</p>`
+        : "<p class=\"small muted\">No question was attributed to these signals.</p>"}</div>`;
+  }).join("");
+}
+
 function securityTimelineHTML(row,action) {
   if (action) {
     return `<article class="dj-security-event"><b>${esc(row.action.replaceAll("-"," "))}</b>
@@ -4116,16 +4308,13 @@ function securityTimelineHTML(row,action) {
       ${row.message ? `<p>${esc(row.message)}</p>` : ""}
       ${row.until ? `<p>Until ${securityWhen(row.until)}</p>` : ""}</article>`;
   }
-  let events = [];
-  try {
-    const decoded = JSON.parse(row.eventDetails);
-    if (Array.isArray(decoded)) events = decoded.slice(0,80);
-  } catch {}
+  const events = securityReportEvents(row.eventDetails);
   return `<details class="dj-security-event"><summary>${securityWhen(row.createdAt)} · ${row.suspicious||0} suspicious · Risk ${row.points||0} · ${events.length} signals</summary>
     <p class="small muted">Browser ${esc(row.browser || "Unavailable")} · Device ${esc(row.device || "Unavailable")}</p>
+    ${securityCaptureReportHTML(events)}
     <ul>${events.filter(event => event && typeof event.kind === "string" && Object.hasOwn(SECURITY_LABELS,event.kind) &&
       typeof event.at === "number" && typeof event.place === "string").map(event =>
-      `<li>${securityWhen(event.at)} · ${SECURITY_LABELS[event.kind]}${event.place ? " · " + esc(event.place) : ""}</li>`).join("")}</ul></details>`;
+      `<li>${securityWhen(event.at)} · ${securityCaptureData(event) ? SECURITY_CAPTURE_METHODS[event.capture.method] : SECURITY_LABELS[event.kind]}${event.place ? " · " + esc(event.place) : ""}</li>`).join("")}</ul></details>`;
 }
 
 async function securityOpenStudent(uid) {
@@ -4161,6 +4350,9 @@ async function securityOpenStudent(uid) {
       <p id="securityStudentStatus" class="muted small" role="status"></p>
       <h4 class="mt-2">Warnings and admin actions</h4><div id="securityActionHistory"></div>
       <button class="btn btn-ghost btn-sm" id="securityMoreActions">Load action history</button>
+      <h4 class="mt-2">Capture signals in loaded history</h4>
+      <p class="small muted">Question counts show the cards visible when the browser received a signal. Screenshot confirmation and detection accuracy are unavailable.</p>
+      <div id="securityCaptureTotals"></div>
       <h4 class="mt-2">Student activity timeline</h4><div id="securityTimeline"></div>
       <button class="btn btn-ghost btn-sm" id="securityMoreEvents">Load activity history</button></div>`;
     const form = $("securityStudentForm");
@@ -4191,19 +4383,25 @@ async function securityOpenStudent(uid) {
       finally { save.disabled = false; }
     };
     securityLoadHistory(securityActions(uid),$("securityActionHistory"),$("securityMoreActions"),true);
-    securityLoadHistory(collection(securityActivityRef(uid),"events"),$("securityTimeline"),$("securityMoreEvents"),false);
+    securityLoadHistory(collection(securityActivityRef(uid),"events"),$("securityTimeline"),$("securityMoreEvents"),false,$("securityCaptureTotals"));
   } catch (error) { root.textContent = error.message; }
 }
 
-function securityLoadHistory(source,root,button,actions) {
+function securityLoadHistory(source,root,button,actions,captureTotals) {
   let cursor;
+  const observedCaptures = [];
   button.onclick = async () => {
     button.disabled = true;
     try {
       const page = await getDocs(query(source,orderBy("createdAt","desc"),...(cursor ? [startAfter(cursor)] : []),limit(20)));
       if (!root.isConnected) return;
       if (!cursor) root.textContent = page.empty ? "No history yet." : "";
-      for (const item of page.docs) root.insertAdjacentHTML("beforeend",securityTimelineHTML(item.data(),actions));
+      for (const item of page.docs) {
+        const report = item.data();
+        root.insertAdjacentHTML("beforeend",securityTimelineHTML(report,actions));
+        if (captureTotals) observedCaptures.push(...securityReportEvents(report.eventDetails).filter(securityCaptureData));
+      }
+      if (captureTotals) captureTotals.innerHTML = securityCaptureReportHTML(observedCaptures) || "<p>No capture signals in the loaded reports.</p>";
       cursor = page.docs.at(-1) || cursor;
       button.textContent = "Load older entries";
       button.hidden = page.size < 20;
