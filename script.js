@@ -9,13 +9,11 @@ import {
   createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, updateDoc,
+  getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, Timestamp, getAggregateFromServer, sum,
   collection, query, where, getDocs, addDoc, serverTimestamp, getDocFromServer, orderBy, limit, startAfter, runTransaction, deleteDoc, writeBatch, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 
-
-import { createSecurity } from "./security/client.js";
 
 /* ============ CONFIG ============ */
 const FIREBASE_CONFIG = {
@@ -167,17 +165,6 @@ const state = {
   _confirmedLeave: false,        // leave-exam flow
   totalQ: 0, fullMarks: 250, passMarks: 200
 };
-const djSecurity = createSecurity({app, auth, db,
-  context: () => ({user:state.user, isAdmin:state.isAdmin, securityUid:state._securityUid}),
-  notify: toast,
-  onBlocked: () => {
-    if (state.exam) {saveExamState(state.exam);releaseExamLock(state.exam.setIdx);}
-    clearInterval(state._tick);clearInterval(state._lockTick);stopAudio();
-    state.exam=null;state.practice=null;questionCache.clear();warmMedia.clear();
-    replaceNavigate("home");
-  },
-  openProfile: uid => {state._securityUid=uid;adminTab="security";navigate("admin");}
-});
 let _backHandling = false;
 let _lastHandledHash = location.hash;
 
@@ -546,7 +533,7 @@ async function resetPassword(email) {
   catch (e) { toast("Failed: " + e.message, "err"); }
 }
 async function logout() {
-  await djSecurity.logout();
+  await djFreeSecurity.logout();
   clearFastReads();warmMedia.clear();
   if (state._lockTick) { clearInterval(state._lockTick); state._lockTick = null; }
   if (state._tick) { clearInterval(state._tick); state._tick = null; }
@@ -641,10 +628,10 @@ async function readLegacyBank() {
 }
 
 async function readSetRows(idx, {fresh = false, admin = false} = {}) {
+  djFreeSecurity.access("question_access");
   const uid = requireSession();
   const meta = setMeta(idx);
   if (!admin && (!visibleSet(idx) || !canUseSet(idx))) return [];
-  if (!state.isAdmin) return (await djSecurity.getRows(idx)).map(normalizeRow);
   if (meta.group === OCT && !catalog.legacySplit) {
     return (await readLegacyBank()).filter(row => row.set === idx);
   }
@@ -858,7 +845,7 @@ function render() {
 
   root.innerHTML = html;
   postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();
-  djSecurity.afterRender();
+  djFreeSecurity.afterRender();
   void loadRouteData();
 }
 
@@ -1441,7 +1428,7 @@ function renderAdmin() {
   const contentMap = {
     overview: adminOverviewHTML, students: adminStudentsHTML, requests: adminRequestsHTML,
     questions: adminQuestionsHTML, reports: adminReportsHTML, settings: adminSettingsHTML,
-    security: () => '<div id="djSecurityHost"></div>'
+    security: () => '<div id="djFreeSecurityHost"></div>'
   };
   return `${topbarHTML()}<div class="wrap" style="padding:16px 0 80px">
     <button class="btn btn-ghost btn-sm mb-2" data-go="profile">← Back</button>
@@ -2179,10 +2166,9 @@ function stopAudio() {
 }
 async function playAudio(q) {
  if(!q?.au) return;
- let djAudioURL;
- try {djAudioURL=await djSecurity.mediaURL(resolveUrl(q.au),"audio");}catch(error){toast(error.message,"err");return;}
+ djFreeSecurity.access("audio_access");
  const unlimited=!!state.practice;
- if(state._audio && state._audio.src===djAudioURL && !state._audio.ended){
+ if(state._audio && state._audio.src===resolveUrl(q.au) && !state._audio.ended){
   if(state._audio.paused) await state._audio.play().catch(()=>toast("Audio playback failed","err"));
   else state._audio.pause();
   return;
@@ -2194,7 +2180,7 @@ async function playAudio(q) {
   const u=new SpeechSynthesisUtterance(q.au.slice(4));u.lang="ja-JP";u.rate=.85;
   u.onstart=()=>{q.played=(q.played||0)+1;if(state.exam)saveExamState(state.exam);};speechSynthesis.speak(u);return;
  }
- const a=state._audio=new Audio(djAudioURL);
+ const a=state._audio=new Audio(resolveUrl(q.au));
  let counted=false;
  a.onplaying=()=>{if(!counted){q.played=(q.played||0)+1;counted=true;} if(state.exam) saveExamState(state.exam);};
  const update=()=>{
@@ -2302,7 +2288,7 @@ function renderPracticeScreen() {
   if ($("playBtn")) $("playBtn").onclick = () => playAudio(q);
   bindMedia();
   bindFastButtons(root);
-  djSecurity.afterRender();
+  djFreeSecurity.afterRender();
 }
 function practiceSelect(i) {
   const pr = state.practice;
@@ -2540,7 +2526,7 @@ function renderStudentRows(users) {
         </div>
       </div>
       <p class="muted small">Joined ${fmtDate(u.createdAt)}</p><p class="muted small">Note: ${esc(u.note||u.premium?.note||"No note")}</p><p class="muted small">Premium expires: ${fmtDate(u.premium?.expiry)}</p><div class="actions">
-        <button data-dj-profile="${esc(u.uid)}">Security Profile</button>
+        <button data-djf-profile="${esc(u.uid)}">Security Profile</button>
         <button data-uact="grant-prem" data-uid="${u.uid}">Grant Premium</button>
         <button data-uact="revoke" data-uid="${u.uid}">Remove Premium</button><button data-uact="note" data-uid="${u.uid}">Edit Note</button><button data-uact="device" data-uid="${u.uid}">Reset Device</button>
         <button class="${u.status === "blocked" ? "preview" : "del"}" data-uact="toggle-block" data-uid="${u.uid}" data-status="${u.status}">${u.status === "blocked" ? "Unblock" : "Block"}</button>
@@ -2927,7 +2913,7 @@ async function freshProfile() {
 
 async function ensureSetAccess(idx, profile) {
   if (!defaultSets[idx]) throw new Error("Invalid mock test set");
-  if (!state.isAdmin) await djSecurity.assertAllowed();
+  if (!state.isAdmin) await djFreeSecurity.assertAllowed();
   if (!profile) [, profile] = await Promise.all([readCatalog(true), freshProfile()]);
   if (!visibleSet(idx)) { comingSoon(); return false; }
   if (state.isAdmin) return true;
@@ -2994,7 +2980,7 @@ document.addEventListener("visibilitychange", () => {
 let authGeneration = 0;
 onAuthStateChanged(auth, async (user) => {
   const generation = ++authGeneration;
-  djSecurity.reset();
+  djFreeSecurity.reset();
   const previousUid = state.user?.uid;
   clearInterval(presenceTimer);
   clearInterval(state._tick);
@@ -3038,7 +3024,7 @@ onAuthStateChanged(auth, async (user) => {
     const profile = await ensureUserProfile(user);
     if (generation !== authGeneration || auth.currentUser?.uid !== user.uid) return;
     state.profile = profile;
-    void djSecurity.login().catch(error => {if(auth.currentUser?.uid===user.uid)toast("Security backend: " + error.message,"warn");});
+    void djFreeSecurity.login().catch(error => {if(auth.currentUser?.uid===user.uid)toast("Security setup: " + error.message,"warn");});
     loadedViews.set(`${user.uid}:profile-refresh`,{time:Date.now()});
     if (profile.status !== "active" && !state.isAdmin) {
       state.screen = "home";
@@ -3064,8 +3050,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* Keyboard shortcuts for exam */
 window.addEventListener("keydown", (e) => {
   if (state.screen !== "exam") return;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable) return;
-  if (e.target.matches("input, textarea, select")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
   if (document.querySelector(".overlay.show")) return;
   const k = e.key.toLowerCase();
   if (["a","b","c","d"].includes(k)) {
@@ -3201,8 +3186,8 @@ async function safeAction(name,data={}){
 function hasPremium(){return !!state.user && state.profile?.status!=="blocked" && (state.isAdmin || !!state.profile?.premium && daysLeft(state.profile.premium.expiry)>0);}
 
 function audioClock(sec){return Number.isFinite(sec)?`${pad(Math.floor(sec/60))}:${pad(Math.floor(sec%60))}`:"00:00";}
-function mediaMarkup(q){return `<div class="media fixed-media">${q.img?`<div class="image-slot"><img ${djSecurity.mediaAttributes(resolveUrl(q.img),esc)} alt="Question illustration" decoding="async" fetchpriority="high" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au?`<div class="audio-row" id="audRow"><button class="play-btn" id="playBtn" aria-label="Play or pause audio">Play</button><div class="audio-details"><span id="audioTime">00:00 / 00:00</span><progress id="audioProgress" value="0" max="100" aria-label="Audio progress"></progress><small id="audioLeft">${state.practice?"Unlimited practice":Math.max(0,MAX_PLAYS-(q.played||0))+" plays left"}</small></div></div>`:""}</div>`;}
-function previewMedia(q){return `${q.img?`<div class="image-slot"><img ${djSecurity.mediaAttributes(resolveUrl(q.img),esc)} alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":`<audio controls preload="none" ${djSecurity.mediaAttributes(resolveUrl(q.au),esc)}></audio>`:""}`;}
+function mediaMarkup(q){return `<div class="media fixed-media">${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" decoding="async" fetchpriority="high" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au?`<div class="audio-row" id="audRow"><button class="play-btn" id="playBtn" aria-label="Play or pause audio">Play</button><div class="audio-details"><span id="audioTime">00:00 / 00:00</span><progress id="audioProgress" value="0" max="100" aria-label="Audio progress"></progress><small id="audioLeft">${state.practice?"Unlimited practice":Math.max(0,MAX_PLAYS-(q.played||0))+" plays left"}</small></div></div>`:""}</div>`;}
+function previewMedia(q){return `${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":`<audio controls preload="none" src="${esc(resolveUrl(q.au))}"></audio>`:""}`;}
 
 function openQuestionReport() {
   const exam = state.practice || state.exam;
@@ -3239,7 +3224,6 @@ function openQuestionReport() {
 }
 
 function bindMedia(){
- djSecurity.bindMedia();
  prefetchUpcoming();
  document.querySelectorAll("[data-image-zoom]").forEach(b=>b.onclick=()=>{const img=b.parentElement.querySelector("img");if(img?.naturalWidth)openImageZoom(img.src);});
 
@@ -3256,8 +3240,8 @@ function bindMedia(){
 }
 
 const mediaJobs=new Map(),heldMedia=new Map();
-async function warmAsset(source,isAudio=false,priority="low"){
- let url;try{url=await djSecurity.mediaURL(resolveUrl(source),isAudio?"audio":"image");}catch{return false;}if(!url||/^(tts:|scene:)/.test(url))return Promise.resolve(true);
+function warmAsset(source,isAudio=false,priority="low"){
+ const url=resolveUrl(source);if(!url||/^(tts:|scene:)/.test(url))return Promise.resolve(true);
  if(Date.now()-(warmMedia.get(url)||0)<300000)return Promise.resolve(true);
  if(mediaJobs.has(url))return mediaJobs.get(url);
  const job=new Promise(resolve=>{
@@ -3282,7 +3266,7 @@ function openImageZoom(src){
  const dialog=document.createElement("dialog");dialog.className="image-viewer";
  dialog.innerHTML=`<div class="zoom-toolbar"><button type="button" data-scale aria-label="Zoom in">⊕</button><button type="button" data-close aria-label="Zoom out and close">⊖ Close</button></div><div class="zoom-scroll"><img src="${esc(src)}" alt="Enlarged question image"></div>`;
  document.body.append(dialog);let large=false;const button=dialog.querySelector("[data-scale]");button.onclick=()=>{large=!large;dialog.classList.toggle("magnified",large);button.textContent=large?"⊖":"⊕";button.setAttribute("aria-label",large?"Zoom out":"Zoom in");};
- dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();djSecurity.afterRender();
+ dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();djFreeSecurity.afterRender();
 }
 async function copyText(value){try{await navigator.clipboard.writeText(value);toast("Copied","ok");}catch{modal("Copy this value",`<input class="input" readonly value="${esc(value)}" onclick="this.select()">`);}}
 async function openPayment(planId){
@@ -3576,6 +3560,216 @@ function bindAddedFeatures() {
     if (result) {closeModal();saveResult(result);navigate("result");}
   });
 }
+
+/* Spark-compatible security. Browser events are self-reported, not proof of theft.
+   No Functions, Storage, paid TTL, IP service or new composite index is used.
+   Normal browser protections can be bypassed; public media URLs remain public. */
+const djFreeSecurity = (() => {
+  const DEFAULTS={copyProtection:true,rightClickProtection:true,shortcutProtection:true,mediaMonitoring:true,autoWarning:true,autoTemporary:false,autoPermanent:false,warningThreshold:6,temporaryThreshold:30,permanentThreshold:90,temporaryMinutes:30};
+  const LABELS={copy:'Copy',cut:'Cut',paste:'Paste',selection:'Text selection',context_menu:'Right-click',shortcut:'Restricted shortcut',image_save_attempt:'Image save menu (possible attempt)',image_drag:'Image drag',audio_save_attempt:'Audio save menu (possible attempt)',image_access:'Image access',audio_access:'Audio access',question_access:'Question set access',rapid_requests:'Rapid navigation/access',login:'App session started',logout:'Logout'};
+  // Reverse time IDs let a uid-only equality query page newest first using
+  // Firestore's automatic single-field index and default document ID order.
+  const eventId=()=>String(9999999999999-Date.now()).padStart(13,'0')+'_'+crypto.randomUUID();
+  const weight=type=>['copy','cut','paste','shortcut','image_drag'].includes(type)?2:['selection','context_menu'].includes(type)?1:type==='rapid_requests'?3:0;
+  const ms=value=>value?.toMillis?.() || 0;
+  const cfgRef=()=>doc(db,'djSecuritySettings','current'), studentRef=uid=>doc(db,'djSecurityStudents',uid), controlRef=uid=>doc(db,'djSecurityControls',uid);
+  let policy={...DEFAULTS},profile=null,control={},uid=null,session='',generation=0,initJob=null,off=[],timer=null,warningTimer=null,adminCleanup=null,adminHost=null,queue=new Map(),recent=new Map(),busy=false,nextTry=0,blockedNotice=false,warningBaseline=null,requests=[];
+  const editable=target=>!!target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]');
+  const inside=target=>!!uid && !state.isAdmin && !!target?.closest?.('[data-djf-protected]') && !editable(target);
+  const blocked=(p=profile,c=control)=>c?.kind==='permanent' || c?.kind==='temporary' && ms(c.until)>Date.now() || p?.autoBlockKind==='permanent' || p?.autoBlockKind==='temporary' && ms(p.autoBlockUntil)>Date.now();
+  const date=value=>ms(value)?new Date(ms(value)).toLocaleString():'—';
+  const error=e=>toast('Security: '+(e.message || e),'warn');
+  function initial(user){return {uid:user.uid,email:user.email || '',studentCode:'DJ-'+user.uid,browser:navigator.userAgent.slice(0,250),device:(navigator.platform || 'Browser').slice(0,100),sessionId:session,createdAt:serverTimestamp(),lastSeen:serverTimestamp(),lastEventAt:null,lastEventId:'',lastEventType:'none',totalEvents:0,suspiciousCount:0,riskScore:0,warningCount:0,lastWarningAt:null,autoBlockKind:'none',autoBlockUntil:null,autoOverrideUntil:null,counts:{}};}
+  function reset(){generation++;off.forEach(fn=>fn());off=[];clearInterval(timer);clearTimeout(warningTimer);adminCleanup?.();adminCleanup=null;adminHost=null;uid=null;profile=null;control={};session='';initJob=null;queue.clear();recent.clear();nextTry=0;requests=[];blockedNotice=false;warningBaseline=null;policy={...DEFAULTS};document.querySelector('[data-djf-status]')?.remove();}
+  async function login(){
+    if(initJob)return initJob;if(uid===state.user?.uid && profile)return;
+    const user=state.user;if(!user)return;const gen=generation;
+    uid=user.uid;session=crypto.randomUUID();
+    initJob=(async()=>{
+      await runTransaction(db,async tx=>{const r=studentRef(user.uid),snap=await tx.get(r);if(!snap.exists())tx.set(r,initial(user));});
+      if(gen!==generation)return;
+      profile=(await getDoc(studentRef(user.uid))).data();if(gen!==generation)return;
+      off.push(onSnapshot(cfgRef(),snap=>{policy={...DEFAULTS,...snap.data()};afterRender();},error));
+      off.push(onSnapshot(controlRef(user.uid),snap=>{control=snap.data() || {};if(control.lastWarningMessage && !state.isAdmin){let seen=0;try{seen=Number(localStorage.getItem('djf_warning_seen_'+user.uid)) || 0;}catch{}if(ms(control.lastWarningAt)>seen){toast('Admin warning: '+control.lastWarningMessage,'warn');try{localStorage.setItem('djf_warning_seen_'+user.uid,String(ms(control.lastWarningAt)));}catch{}}}applyBlock();},error));
+      off.push(onSnapshot(studentRef(user.uid),snap=>{profile=snap.data();if(warningBaseline!==null && profile?.warningCount>warningBaseline){const at=ms(profile.lastWarningAt);clearTimeout(warningTimer);warningTimer=setTimeout(()=>{if(gen===generation && ms(control.lastWarningAt)!==at)toast('Security warning: Unusual activity recorded. Please follow the test rules.','warn');},400);}warningBaseline=profile?.warningCount || 0;applyBlock();},error));
+      if(!state.isAdmin){report('login');void flush();}
+      timer=setInterval(()=>{if(!document.hidden){void flush();void heartbeat();applyBlock();}},30000);
+      afterRender();
+    })().catch(e=>{if(gen===generation){uid=null;profile=null;}throw e;}).finally(()=>{if(gen===generation)initJob=null;});
+    return initJob;
+  }
+  async function heartbeat(){
+    if(!uid || !profile || Date.now()-ms(profile.lastSeen)<180000)return;
+    const current=uid;
+    try{await runTransaction(db,async tx=>{const r=studentRef(current),snap=await tx.get(r);if(uid!==current || !snap.exists() || Date.now()-ms(snap.data().lastSeen)<180000)return;tx.update(r,{lastSeen:serverTimestamp()});});}catch{}
+  }
+  function report(type,key=''){
+    if(!uid || state.isAdmin || !Object.hasOwn(LABELS,type))return;
+    if(['copy','cut','paste','selection'].includes(type) && !policy.copyProtection || type==='context_menu' && !policy.rightClickProtection || type==='shortcut' && !policy.shortcutProtection || /^(image|audio)_/.test(type) && !policy.mediaMonitoring)return;
+    const now=Date.now(),id=type+':'+key;if(now-(recent.get(id)||0)<1500)return;recent.set(id,now);
+    if(recent.size>60)recent.delete(recent.keys().next().value);
+    const old=queue.get(type);queue.set(type,{...old,count:Math.min(20,(old?.count || 0)+1),key:String(key).slice(0,30)});
+  }
+  async function flush(){
+    if(busy || !uid || !queue.size || Date.now()<nextTry)return;
+    const gen=generation,current=uid,[type,item]=queue.entries().next().value;
+    item.batchId ||= eventId();item.batchCount ||= Math.min(item.count,10);
+    const count=item.batchCount,eventRef=doc(db,'djSecurityEvents',item.batchId);
+    busy=true;
+    try{
+      const saved=await runTransaction(db,async tx=>{
+        const ref=studentRef(current),[snap,prior]=await Promise.all([tx.get(ref),tx.get(eventRef)]);if(gen!==generation || !snap.exists())return false;
+        if(prior.exists())return true; // Retry after a lost commit response: do not count twice.
+        const p=snap.data(),now=Date.now();if(now-ms(p.lastEventAt)<16000 && !(type==='logout' && p.lastEventType!=='logout'))return false;
+        const riskScore=Math.min(100,p.riskScore+weight(type)*count),patch={lastSeen:serverTimestamp(),lastEventAt:serverTimestamp(),lastEventId:eventRef.id,lastEventType:type,totalEvents:p.totalEvents+count,suspiciousCount:p.suspiciousCount+(weight(type)>0?count:0),riskScore,counts:{...p.counts,[type]:(p.counts[type] || 0)+count},sessionId:session,browser:navigator.userAgent.slice(0,250),device:(navigator.platform || 'Browser').slice(0,100)};
+        let action='recorded';
+        if(weight(type)>0 && policy.autoWarning && riskScore>=policy.warningThreshold && now-ms(p.lastWarningAt)>300000){patch.warningCount=p.warningCount+1;patch.lastWarningAt=serverTimestamp();action='warning';}
+        if(weight(type)>0 && ms(p.autoOverrideUntil)<=now && p.autoBlockKind!=='permanent'){
+          if(policy.autoPermanent && riskScore>=policy.permanentThreshold){patch.autoBlockKind='permanent';patch.autoBlockUntil=null;action='permanent_block';}
+          else if(policy.autoTemporary && riskScore>=policy.temporaryThreshold && !(p.autoBlockKind==='temporary' && ms(p.autoBlockUntil)>now)){patch.autoBlockKind='temporary';patch.autoBlockUntil=Timestamp.fromMillis(now+policy.temporaryMinutes*60000);action='temporary_block';}
+        }
+        tx.update(ref,patch);
+        tx.set(eventRef,{uid:current,studentCode:p.studentCode,type,count,key:item.key,timestamp:serverTimestamp(),sessionId:session,browser:patch.browser,device:patch.device,source:'browser',action,riskScore});return true;
+      });
+      if(saved && gen===generation){const live=queue.get(type);if(live && live.count>count)queue.set(type,{count:live.count-count,key:live.key});else queue.delete(type);nextTry=Date.now()+16000;}
+    }catch(e){if(gen===generation){nextTry=Date.now()+60000;if(!profile)error(e);}}
+    finally{busy=false;}
+  }
+  async function logout(){
+    if(uid && !state.isAdmin){await flush();queue.clear();nextTry=0;report('logout');await flush();}reset();
+  }
+  async function assertAllowed(){
+    await login();const current=uid;if(!current)throw Error('Security status unavailable. Reload before opening a test.');
+    const [p,c]=await Promise.all([getDocFromServer(studentRef(current)),getDocFromServer(controlRef(current))]);
+    if(uid!==current)throw Error('Account changed');profile=p.data();control=c.data() || {};applyBlock();
+    if(blocked())throw Error('Test access blocked. Please contact the administrator.');
+  }
+  function applyBlock(){
+    if(!uid || state.isAdmin)return;
+    if(blocked() && !blockedNotice){blockedNotice=true;if(state.exam){saveExamState(state.exam);releaseExamLock(state.exam.setIdx);}clearInterval(state._tick);clearInterval(state._lockTick);stopAudio();state.exam=null;state.practice=null;questionCache.clear();warmMedia.clear();replaceNavigate('home');toast('Test access blocked. Contact the administrator.','warn');}
+    if(!blocked())blockedNotice=false;afterRender();
+  }
+  function afterRender(){
+    const host=document.getElementById('djFreeSecurityHost');
+    if(host!==adminHost){adminCleanup?.();adminCleanup=null;adminHost=host;if(host && state.isAdmin)adminCleanup=mountAdmin(host);}
+    if(!state.user || state.isAdmin)return;
+    document.querySelectorAll('#app .q-card,.image-viewer .zoom-scroll').forEach(target=>{
+      target.dataset.djfProtected='';target.classList.toggle('djf-no-select',policy.copyProtection);
+      let overlay=target.querySelector(':scope > .djf-watermark');if(!overlay){overlay=document.createElement('div');overlay.className='djf-watermark';overlay.setAttribute('aria-hidden','true');for(let i=0;i<18;i++)overlay.append(document.createElement('span'));target.append(overlay);}
+      for(const text of overlay.children)text.textContent=`Dream Japan · ${profile?.studentCode || 'DJ-'+state.user.uid} · ${session.slice(0,6)}`;
+      target.querySelectorAll('audio,video').forEach(el=>el.setAttribute('controlslist','nodownload'));
+    });
+    let status=document.querySelector('[data-djf-status]');
+    if(blocked() && !status){status=document.createElement('div');status.dataset.djfStatus='';status.className='djf-status';status.setAttribute('role','status');document.body.append(status);}
+    if(blocked())status.textContent='Your test access is blocked. Contact the administrator.';else status?.remove();
+  }
+  function access(type){if(!uid || state.isAdmin)return;report(type);const now=Date.now();requests=requests.filter(t=>now-t<60000);requests.push(now);if(requests.length>60)report('rapid_requests');}
+  for(const type of ['copy','cut','paste'])document.addEventListener(type,e=>{if(policy.copyProtection && !editable(e.target) && (inside(e.target) || inside(window.getSelection?.()?.anchorNode?.parentElement))){e.preventDefault();report(type);}},{capture:true});
+  document.addEventListener('selectstart',e=>{if(policy.copyProtection && inside(e.target)){e.preventDefault();report('selection');}},true);
+  document.addEventListener('contextmenu',e=>{if(!inside(e.target))return;const media=e.target.closest('img,audio,video');if(policy.rightClickProtection || media && policy.mediaMonitoring)e.preventDefault();if(policy.rightClickProtection)report('context_menu');if(media && policy.mediaMonitoring)report(media.tagName==='IMG'?'image_save_attempt':'audio_save_attempt','context_menu');},true);
+  document.addEventListener('dragstart',e=>{if(policy.mediaMonitoring && inside(e.target) && e.target.tagName==='IMG'){e.preventDefault();report('image_drag');}},true);
+  window.addEventListener('keydown',e=>{
+    if(editable(e.target) || state.isAdmin || !uid || !(e.ctrlKey || e.metaKey))return;
+    const active=inside(e.target) || [document.body,document.documentElement].includes(e.target) && document.querySelector('[data-djf-protected]');if(!active)return;
+    const k=String(e.key).toLowerCase(),clip={c:'copy',x:'cut',v:'paste'}[k];
+    if(clip && policy.copyProtection || ['u','s','p'].includes(k) && policy.shortcutProtection){e.preventDefault();e.stopImmediatePropagation();report(clip || 'shortcut',k);}
+  },true);
+  document.addEventListener('load',e=>{if(e.target?.matches?.('img') && inside(e.target))access('image_access');},true);
+  document.addEventListener('play',e=>{if(e.target?.matches?.('audio') && inside(e.target))access('audio_access');},true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden && uid){void heartbeat();applyBlock();}});
+  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-djf-profile]');if(b && state.isAdmin){state._djfUid=b.dataset.djfProfile;adminTab='security';navigate('admin');}});
+
+  function mountAdmin(host){
+    let stopped=false,rows=[],cursor=null,historyToken=0,listOff=null,viewUid=state._djfUid || '',profileOff=[],p={},c={},siteSuspicious=null;
+    const abort=new AbortController(),find=name=>host.querySelector(`[data-djf="${name}"]`),fmt=value=>esc(date(value));
+    const toggles={copyProtection:'Copy / text selection protection',rightClickProtection:'Right-click protection',shortcutProtection:'Ctrl/Meta C, U, S, P controls',mediaMonitoring:'Image / audio monitoring',autoWarning:'Automatic warnings',autoTemporary:'Automatic temporary block',autoPermanent:'Automatic permanent block (browser reports only)'};
+    host.className='djf-panel';host.innerHTML=`<h3>Advanced Security — Free Plan</h3><p class="muted">Browser reports can be bypassed. IP: unavailable without a trusted server. No new composite indexes. Data refreshes only while this panel is open.</p><p data-djf="error" role="status"></p><div class="djf-metrics" data-djf="totals"></div><div class="djf-controls"><button class="btn btn-ghost" data-djf="refresh">Refresh overview</button><button class="btn btn-ghost" data-djf="olderStudents">Load older 100 profiles</button></div><p data-djf="scope"></p><details open><summary>Active / blocked / flagged students</summary><div data-djf="students"></div></details><h3>Student Security Profile</h3><form data-djf="profileForm" class="djf-controls"><label>Student UID<input class="input" data-djf="uid" required maxlength="128"></label><button class="btn btn-primary">Open profile</button></form><div data-djf="profile"></div><h3>Activity / warning / audit timeline</h3><p>Choose a student for their full history. Global view shows the latest records.</p><div class="djf-controls"><label>Filter loaded records<select class="input" data-djf="filter"><option value="">All activities</option><option value="warnings">Warnings and blocks</option>${Object.entries(LABELS).map(([key,label])=>`<option value="${key}">${esc(label)}</option>`).join('')}</select></label><button class="btn btn-ghost" data-djf="global">Global history</button></div><div data-djf="history"></div><button class="btn btn-ghost" data-djf="more" hidden>Load next 25</button><details><summary>Automatic protection settings</summary><form data-djf="settings"></form></details>`;
+    const showError=e=>{if(!stopped)find('error').textContent=(e.code || '')+' '+(e.message || e);};
+    const isBlocked=(item,ctrl={})=>blocked(item,ctrl);
+    const activeStudent=r=>Date.now()-ms(r.lastSeen)<420000 && (r.lastEventType!=='logout' || ms(r.lastSeen)>ms(r.lastEventAt));
+    function drawStudents(){
+      const active=rows.filter(activeStudent),blocks=rows.filter(r=>isBlocked(r,r._control));
+      find('totals').innerHTML=[['Active students in loaded profiles',active.length],['Total suspicious activities (last refresh)',siteSuspicious===null?'…':siteSuspicious],['Blocked students in loaded profiles',blocks.length]].map(([label,value])=>`<div><strong>${value}</strong><span>${label}</span></div>`).join('');
+      find('scope').textContent=`Overview covers ${rows.length} loaded security profiles, ordered by last seen. Older pages are loaded on demand; totals are not site-wide totals. Legacy account blocks remain in Students.`;
+      find('students').innerHTML=rows.length?rows.map(r=>`<article><button class="btn btn-ghost btn-sm" data-open="${esc(r.uid)}">${esc(r.email || r.uid)}</button><p>${esc(r.studentCode)} · ${activeStudent(r)?'Active recently':'Offline / stale'} · Risk ${r.riskScore || 0} · Warnings ${r.warningCount || 0} · ${isBlocked(r,r._control)?'Blocked':r.suspiciousCount?'Review activity':'No flags'}</p><p class="muted">Last seen ${fmt(r.lastSeen)}</p></article>`).join(''):'<p>No student security profiles yet.</p>';
+    }
+    let studentCursor=null,studentCount=0;
+    async function loadStudents(older=false){
+      const constraints=[orderBy('lastSeen','desc')];if(older && studentCursor)constraints.push(startAfter(studentCursor));constraints.push(limit(100));
+      const snap=await getDocs(query(collection(db,'djSecurityStudents'),...constraints));if(stopped)return;
+      const page=snap.docs.map(d=>({...d.data(),uid:d.id})).filter(r=>r.email!==ADMIN_EMAIL);
+      // Controls are loaded only for this bounded page; no unbounded site scan.
+      const controls=await Promise.all(page.map(r=>getDoc(controlRef(r.uid))));if(stopped)return;
+      if(!older){const totals=await getAggregateFromServer(collection(db,'djSecurityStudents'),{suspicious:sum('suspiciousCount')});if(stopped)return;siteSuspicious=totals.data().suspicious || 0;}
+      page.forEach((r,i)=>r._control=controls[i].data() || {});rows=older?[...rows,...page].filter((r,i,a)=>a.findIndex(x=>x.uid===r.uid)===i):page;
+      studentCursor=snap.docs.at(-1);studentCount=snap.size;find('olderStudents').hidden=studentCount<100;drawStudents();
+    }
+    let historyRows=[];
+    function drawHistory(){const filter=find('filter').value,visible=historyRows.filter(r=>!filter || filter==='warnings'?(filter==='warnings'?['warning','temporary_block','permanent_block'].includes(r.action):true):r.type===filter);find('history').innerHTML=visible.length?visible.map(r=>`<article><strong>${esc(LABELS[r.type] || r.type)}</strong> ×${Number(r.count)||1} · ${fmt(r.timestamp)}<p>${esc(r.uid)} · ${esc(r.studentCode || '')}</p><p>${esc(r.source)} · ${esc(r.action)} · Risk ${Number(r.riskScore)||0} · ${esc(r.key || r.message || '')}</p><details><summary>Device / browser</summary><p>${esc(r.device || 'Unavailable')}<br>${esc(r.browser || 'Unavailable')}<br>IP: unavailable</p></details></article>`).join(''):'<p>No matching records in loaded pages.</p>';}
+    async function history(append=false){
+      const token=++historyToken;if(!append){cursor=null;historyRows=[];find('history').textContent='Loading…';}
+      const constraints=viewUid?[where('uid','==',viewUid)]:[orderBy('timestamp','desc')];if(append && cursor)constraints.push(startAfter(cursor));constraints.push(limit(25));
+      try{const snap=await getDocs(query(collection(db,'djSecurityEvents'),...constraints));if(stopped || token!==historyToken)return;historyRows.push(...snap.docs.map(d=>d.data()));cursor=snap.docs.at(-1);find('more').hidden=snap.size<25;drawHistory();}catch(e){if(token===historyToken){showError(e);find('history').textContent='History could not load. Check rules/network permissions.';}}
+    }
+    function drawProfile(){
+      if(stopped)return;
+      find('profile').innerHTML=`<article><h4>${esc(p.email || viewUid)}</h4><p>Student code ${esc(p.studentCode || 'No security session yet')}<br>UID ${esc(viewUid)}</p><p>Risk ${Number(p.riskScore)||0} · Warnings ${Number(p.warningCount)||0} · Suspicious count ${Number(p.suspiciousCount)||0} · ${blocked(p,c)?'BLOCKED':'No security block'}</p><div class="djf-counts">${Object.entries(LABELS).map(([type,label])=>`<div><span>${esc(label)}</span><strong>${Number(p.counts?.[type])||0}</strong></div>`).join('')}</div><p>Device: ${esc(p.device || 'Unavailable')}<br>Browser: ${esc(p.browser || 'Unavailable')}<br>IP: unavailable<br>Last seen: ${fmt(p.lastSeen)}</p><p class="muted">Counts are browser-reported, debounced and capped per batch. Save-menu access is a possible attempt, not proof of download. Risk is cumulative browser risk; review it before blocking.</p></article>`;
+    }
+    async function open(studentUid){
+      if(!studentUid || studentUid.includes('/'))return;
+      const user=await getDoc(doc(db,'users',studentUid));if(stopped)return;if(!user.exists())throw Error('Student not found');if(user.data().email===ADMIN_EMAIL)throw Error('Select a student account');
+      viewUid=studentUid;state._djfUid=studentUid;find('uid').value=studentUid;profileOff.forEach(fn=>fn());profileOff=[];
+      p={email:user.data().email};c={};drawProfile();
+      // Keep action inputs outside the live profile rendering so typing is preserved.
+      find('actions')?.remove();const actions=document.createElement('section');actions.dataset.djf='actions';actions.innerHTML=`<label>Reason / warning message<textarea class="input" data-djf="reason" maxlength="500" rows="2"></textarea></label><div class="djf-controls"><label>Temporary duration<select class="input" data-djf="duration"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option><option value="custom">Custom minutes</option></select></label><label>Custom minutes<input class="input" type="number" min="1" max="43200" value="120" data-djf="custom"></label></div><div class="djf-controls">${[['warn','Send warning'],['temporary','Temporary block'],['permanent','Permanent block'],['unblock','Unblock student'],['resetWarnings','Reset warning count'],['resetRisk','Reset risk score'],['history','View full activity history']].map(([action,label])=>`<button class="btn btn-ghost" data-action="${action}">${label}</button>`).join('')}</div><p class="muted">Reset preserves history. Unblock removes security blocks and gives a 24-hour auto-block override; legacy account blocks are managed in Students.</p>`;find('profile').after(actions);
+      const selected=studentUid;
+      profileOff.push(onSnapshot(studentRef(selected),snap=>{if(viewUid!==selected)return;p={email:user.data().email,...snap.data()};drawProfile();},showError));
+      profileOff.push(onSnapshot(controlRef(selected),snap=>{if(viewUid!==selected)return;c=snap.data() || {};drawProfile();},showError));
+      find('filter').value='';await history();
+    }
+    async function act(action){
+      if(action==='history'){find('filter').value='';await history();return;}
+      const targetUid=viewUid,reason=find('reason').value.trim();if(!reason)throw Error('Enter a reason / warning message');
+      if(action==='permanent' && !confirm('Permanently block this student until an administrator unblocks them?'))return;
+      const minutes=Number(find('duration').value==='custom'?find('custom').value:find('duration').value);if(action==='temporary' && (!Number.isInteger(minutes) || minutes<1 || minutes>43200))throw Error('Use 1–43200 minutes');
+      const eventRef=doc(db,'djSecurityEvents',eventId());
+      await runTransaction(db,async tx=>{
+        const pr=studentRef(targetUid),cr=controlRef(targetUid),[ps,cs,user]=await Promise.all([tx.get(pr),tx.get(cr),tx.get(doc(db,'users',targetUid))]);
+        if(!user.exists() || user.data().email===ADMIN_EMAIL)throw Error('Select a student');
+        const old=ps.data() || {},updates={},controls={...(cs.data() || {})};
+        if(action==='warn'){updates.warningCount=(old.warningCount||0)+1;updates.lastWarningAt=serverTimestamp();controls.lastWarningMessage=reason;controls.lastWarningAt=serverTimestamp();}
+        if(action==='temporary' || action==='permanent'){controls.kind=action;controls.until=action==='temporary'?Timestamp.fromMillis(Date.now()+minutes*60000):null;controls.reason=reason;}
+        if(action==='unblock'){controls.kind='none';controls.until=null;controls.reason=reason;if(ps.exists()){updates.autoBlockKind='none';updates.autoBlockUntil=null;updates.autoOverrideUntil=Timestamp.fromMillis(Date.now()+86400000);}}
+        if(action==='resetWarnings')updates.warningCount=0;if(action==='resetRisk')updates.riskScore=0;
+        if(Object.keys(updates).length){if(ps.exists())tx.update(pr,updates);else {const seed=initial({uid:targetUid,email:user.data().email});tx.set(pr,{...seed,...updates});}}
+        if(['warn','temporary','permanent','unblock'].includes(action))tx.set(cr,{...controls,updatedAt:serverTimestamp(),actor:auth.currentUser.uid});
+        tx.set(eventRef,{uid:targetUid,studentCode:old.studentCode || 'DJ-'+targetUid,type:action,count:1,key:'',message:reason,timestamp:serverTimestamp(),source:'admin',actor:auth.currentUser.uid,action:action==='warn'?'warning':action==='temporary'?'temporary_block':action==='permanent'?'permanent_block':action,riskScore:old.riskScore || 0});
+      });toast('Security action saved','ok');await history();void loadStudents().catch(showError);
+    }
+    function settingsForm(){find('settings').innerHTML=`<p>All automatic decisions use browser-reported activity and can be bypassed by a modified client. Permanent automation defaults OFF.</p><div class="djf-settings">${Object.entries(toggles).map(([key,label])=>`<label><input type="checkbox" name="${key}" ${policy[key]?'checked':''}> ${label}</label>`).join('')}${[['warningThreshold','Warning risk threshold'],['temporaryThreshold','Temporary block risk'],['permanentThreshold','Permanent block risk'],['temporaryMinutes','Auto block minutes']].map(([key,label])=>`<label>${label}<input class="input" type="number" name="${key}" min="1" max="${key==='temporaryMinutes'?1440:100}" value="${policy[key]}"></label>`).join('')}</div><button class="btn btn-primary">Save settings</button>`;}
+    host.addEventListener('submit',e=>{e.preventDefault();if(e.target===find('profileForm')){void open(find('uid').value.trim()).catch(showError);return;}if(e.target===find('settings')){
+      const values={};Object.keys(toggles).forEach(key=>values[key]=e.target.elements[key].checked);for(const key of ['warningThreshold','temporaryThreshold','permanentThreshold','temporaryMinutes'])values[key]=Number(e.target.elements[key].value);
+      if(values.autoPermanent && !confirm('Enable permanent automatic blocking based on browser-reported signals? False reports and bypasses are possible.'))return;
+      const batch=writeBatch(db);batch.set(cfgRef(),values);batch.set(doc(db,'djSecurityEvents',eventId()),{uid:auth.currentUser.uid,type:'settings',count:1,timestamp:serverTimestamp(),source:'admin',actor:auth.currentUser.uid,action:'settings',message:'Security settings updated',settings:values});void batch.commit().then(()=>{policy=values;toast('Security settings saved','ok');}).catch(showError);
+    }},{signal:abort.signal});
+    host.addEventListener('change',e=>{if(e.target===find('filter'))drawHistory();},{signal:abort.signal});
+    host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.open){void open(b.dataset.open).catch(showError);return;}
+      if(b.dataset.action){b.disabled=true;void act(b.dataset.action).catch(showError).finally(()=>{b.disabled=false;});return;}
+      if(b===find('refresh'))void loadStudents().catch(showError);
+      if(b===find('olderStudents'))void loadStudents(true).catch(showError);
+      if(b===find('global')){viewUid='';find('filter').value='';void history();}
+      if(b===find('more'))void history(true);
+    },{signal:abort.signal});
+    void loadStudents().catch(showError);void history();find('settings').textContent='Loading settings…';void getDoc(cfgRef()).then(snap=>{if(!stopped){policy={...DEFAULTS,...snap.data()};settingsForm();}}).catch(showError);
+    // Keep one bounded listener; do not re-read its initial 100 records every minute.
+    function live(){listOff=onSnapshot(query(collection(db,'djSecurityStudents'),orderBy('lastSeen','desc'),limit(100)),snap=>{if(stopped)return;for(const d of snap.docs){if(d.data().email===ADMIN_EMAIL)continue;const i=rows.findIndex(r=>r.uid===d.id);if(i>=0)rows[i]={...rows[i],...d.data()};else rows.unshift({...d.data(),uid:d.id});}drawStudents();},showError);}
+    live();const liveTimer=setInterval(()=>{if(!document.hidden)drawStudents();},60000);
+    if(viewUid)void open(viewUid).catch(showError);
+    return ()=>{stopped=true;abort.abort();listOff?.();clearInterval(liveTimer);profileOff.forEach(fn=>fn());};
+  }
+  return {login,reset,logout,assertAllowed,afterRender,report,access};
+})();
 
 /* ============ INIT ============ */
 clearQCache();
