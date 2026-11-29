@@ -1,0 +1,22 @@
+/* Additional security UI only. Existing site rules remain in style.css. */
+[data-dj-protected]{position:relative;isolation:isolate}
+[data-dj-protected].dj-no-selection .q-text,[data-dj-protected].dj-no-selection .passage,[data-dj-protected].dj-no-selection .opt-tx{-webkit-user-select:none;user-select:none}
+.dj-watermark{position:absolute;inset:0;overflow:hidden;pointer-events:none!important;z-index:3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:space-around;gap:54px 14px;opacity:.17;contain:paint}
+.dj-watermark span{font-size:clamp(9px,1.6vw,13px);font-family:Arial,sans-serif;color:#173d53;white-space:nowrap;transform:rotate(-22deg);text-align:center;line-height:1.6}
+.dj-security-status{position:fixed;inset:auto 12px 74px;z-index:100;background:#fff3cd;color:#5f4300;border:1px solid #d2b369;border-radius:10px;padding:12px;box-shadow:0 4px 20px #0002;font:14px/1.5 sans-serif}
+.dj-security-panel{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.dj-security-panel section,.dj-security-panel>details{margin:18px 0;padding:16px;border:1px solid var(--border,#d9e0e5);border-radius:12px;background:var(--card,#fff)}
+.dj-security-panel summary{cursor:pointer;font-weight:700;padding:8px 0}
+.dj-security-panel label{display:block;font-size:14px}
+.dj-security-panel .input{font-size:16px;min-height:42px}
+.dj-security-panel [data-dj="error"]{color:var(--red,#a22020)}
+.dj-security-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.dj-security-metrics>div{border:1px solid var(--border,#d9e0e5);border-radius:10px;padding:14px;background:var(--card,#fff)}
+.dj-security-metrics strong{display:block;font-size:26px}.dj-security-metrics span{display:block;font-size:13px}
+.dj-security-controls,.dj-security-actions{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:12px 0}
+.dj-security-controls>label{flex:1;min-width:150px}.dj-security-actions .btn{min-height:44px;white-space:normal}
+.dj-security-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.dj-security-record{padding:14px 0;border-bottom:1px solid var(--border,#d9e0e5)}
+.dj-security-record p{margin:6px 0}.dj-security-record>span{font-size:12px;color:var(--muted,#526879)}
+@media(max-width:560px){.dj-security-metrics{grid-template-columns:1fr}.dj-security-settings{grid-template-columns:1fr}.dj-security-panel section,.dj-security-panel>details{padding:12px}.dj-security-actions .btn{flex:1 1 140px}}
+@media print{[data-dj-protected] .dj-watermark{opacity:.3!important}}

@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // All protected bytes are served by the authorized backend Admin SDK.
+    match /protected-exams/{path=**} { allow read, write: if false; }
+    // No existing Storage policy was supplied. Review/merge unrelated paths
+    // before deployment; overlapping public grants must exclude protected-exams.
+    match /{path=**} { allow read, write: if false; }
+  }
+}

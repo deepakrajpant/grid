@@ -1,0 +1,66 @@
+{
+  "files": [
+    {
+      "file": "Firebase-Setup.md",
+      "bytes": 14270,
+      "sha256": "7FE7DADBFB35B9D90A30EBD66DD9BC91854C4E786673B2FEA740476320B7C0B3"
+    },
+    {
+      "file": "firebase.json",
+      "bytes": 96,
+      "sha256": "A884DDF69F78A2E0AA2E236359D7C52A53F6203B70B39E6CC15B8CD3012853D3"
+    },
+    {
+      "file": "firestore.indexes.json",
+      "bytes": 7167,
+      "sha256": "A7F613F6470C66BBCEFB3CA2568B43564A0574E7492D61F8CE3F4345BCA7A374"
+    },
+    {
+      "file": "firestore.rules",
+      "bytes": 13861,
+      "sha256": "913E99C418C5FFC0075B0361DC845C8799BBC0EAE9039ECCD468BC0B1BA3AF2A"
+    },
+    {
+      "file": "index.html",
+      "bytes": 1989,
+      "sha256": "A703A54D8047ADE942353D86928339BBCD2D0305CFDB171424446647C1A0AB68"
+    },
+    {
+      "file": "mock-test-defaults.json",
+      "bytes": 2929,
+      "sha256": "BBCEFD59C9ABDD835AE3526D24B70A98472FF9231CD3665F77FAA668B7A34697"
+    },
+    {
+      "file": "script.js",
+      "bytes": 200892,
+      "sha256": "E288100B5819D993F0DB6AC7A9D5C32FD7594690B7A8DCD1CB95145B3CCCC275"
+    },
+    {
+      "file": "style.css",
+      "bytes": 78772,
+      "sha256": "A3C2128F097638DA53F70BAB9382C74AE9F7A138B0EDAA1184972011347FEBC4"
+    }
+  ],
+  "functions": {
+    "buildSets": "c0f62c7169b82f5c6f40d6e76e6f430b3c41ed4b36434afbd8480ca5d330c3ec",
+    "renderLogin": "e4fd1acb7a167e63e9c040b3986f9e285200b2402ffe24d5671064ef08e8e19f",
+    "renderSignup": "dfff9d38757dc5874ca048e7398ee9d8ed3221179c4e03e6cc42b4ca00202904",
+    "renderExam": "edc4f03d4eeb43cbb5598c82813a32c1f486eb50b80db98f605f4495819bd712",
+    "renderResult": "3bc083d55080d47b2645a244d353e2797e82dd8a86524d6223f52b4c957e621b",
+    "signInEmail": "67857bb7826c00200fd776ab63997592e494c8f22469f913f8daa5b6ecfa7bfa",
+    "signUpEmail": "0a6febe89a4860322f811ea6fcc1daad233b5ea1f8d475f8489b565bbd9a24d3",
+    "createNewProfile": "f0656930eb1578665e4edb57c71646f68c47d28cd2320eb48f6e016806ec2789",
+    "startTimer": "de07959d79089254625cc358b2daa8967954c7347fc61189dad0f36889de2844",
+    "tick": "6dd830ab836d67dfbdfbd1f40d12ff35c758ac95ae476979a361284e3630ef07",
+    "selectOpt": "ece66506713d655fe2c688c4baab7052a6fe9a0236304e71b5497ffae467bf23",
+    "jumpTo": "925ca41399a4c78554a74e31ac99f0ad177cf9baa7547ee4f500170d313feaed",
+    "prevQ": "fe1a009560030409eb9764a9b024bec845583626793a910a2b7b52f021f0ddb2",
+    "nextQ": "180a7c02bc68bcc3f352d324121f9c14f3ebc4b8e668d932b2c99bda146cdc53",
+    "finishSection": "91bca7664517ed1de2c9950da630fbd424c0da5c01daa985054fee7f526e8d06",
+    "askLeaveExam": "6334fa8cb197e2799aadd32ad62840b365fed4bece6cd0dc7bdddbb3d64f741e",
+    "finishExam": "410826b50e6a23397cb0f39531f8bdb5d60ad92ccb1018223f3cba76d96f855e",
+    "cloudResult": "fa993b7122f49771be7d5aa5c0ef715c6c242c57aa533f72691d7af92e0bd3ca",
+    "writeLatestResults": "54956217ea9519f260613f1b8dc5f1931b478a5414ab8aac53164e6fda35092a",
+    "saveResultToDb": "06693c3c525c120f67a416a5aaef2def04dec6a51c7908ef839e8b555f2f0832"
+  }
+}

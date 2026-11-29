@@ -1,0 +1,41 @@
+DREAM JAPAN SECURITY SOURCE VERIFICATION — 29 NOVEMBER 2026
+
+Passed locally:
+- 23 automated tests using a transactional in-memory Firestore adapter and scoped
+  DOM event simulations. Includes authentication roles, cross-user sessions,
+  legacy set filtering, warnings, temporary/permanent blocks, expiry, unblock,
+  settings, forged events, idempotency, server/browser risk boundaries, request
+  limiting and identity-safe authenticated media cache cleanup.
+- Twenty original function sections compare exactly to original SHA-256 hashes,
+  covering scoring, timer, navigation, login/signup/profile creation and rendering.
+- The five untouched original files (including the complete style.css) compare
+  exactly to their original SHA-256 hashes.
+- JavaScript syntax, JSON parsing and relative module-file references checked.
+- Installed Firebase backend modules load and expose both expected Functions.
+- Real Sharp watermark compositing passed at 40x30, 1000x600 and 120x700 pixels,
+  preserving dimensions and producing PNG with modified image pixels.
+- Dependency security audit after updates: no known vulnerabilities reported.
+  Installed: firebase-admin 14.5.1, firebase-functions 7.4.0, sharp 0.35.5.
+  The exact resolved tree is recorded in functions-security/pnpm-lock.yaml.
+
+Commands:
+  node --test security/tests/*.test.mjs
+  node security/tests/package-check.mjs
+  node security/tests/runtime-smoke.mjs
+  pnpm audit --prod    (inside functions-security)
+
+Local tests used Node 24.22.3. The configured Firebase deployment runtime is
+Node 22; runtime validation on the actual deployed environment is still required.
+
+Not verified here:
+- Actual Firebase Security Rules emulator evaluation (Java/CLI not installed).
+- Actual Firebase ID token/App Check/revocation/network authorization calls.
+- Live student/admin login, questions, all exam sections, timers and scoring.
+- Actual original images/audio, play counts and seeking on target devices.
+- Desktop/Android/iPhone visual, accessibility and performance checks.
+- Production Firestore/Storage rules/indexes, service worker and GitHub Pages.
+- Restriction of public media originals, external copies or Git history.
+
+No Firebase deployment, hosted-site modification, source-media deletion or
+production database migration has been performed. Follow SECURITY-SETUP.txt
+and complete the live regression matrix before enabling this release for students.

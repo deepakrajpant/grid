@@ -15,6 +15,8 @@ import {
 
 
 
+import { createSecurity } from "./security/client.js";
+
 /* ============ CONFIG ============ */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyD_JxMqTdYiW2DF8lgAlojh1quO32M0CuI",
@@ -165,6 +167,17 @@ const state = {
   _confirmedLeave: false,        // leave-exam flow
   totalQ: 0, fullMarks: 250, passMarks: 200
 };
+const djSecurity = createSecurity({app, auth, db,
+  context: () => ({user:state.user, isAdmin:state.isAdmin, securityUid:state._securityUid}),
+  notify: toast,
+  onBlocked: () => {
+    if (state.exam) {saveExamState(state.exam);releaseExamLock(state.exam.setIdx);}
+    clearInterval(state._tick);clearInterval(state._lockTick);stopAudio();
+    state.exam=null;state.practice=null;questionCache.clear();warmMedia.clear();
+    replaceNavigate("home");
+  },
+  openProfile: uid => {state._securityUid=uid;adminTab="security";navigate("admin");}
+});
 let _backHandling = false;
 let _lastHandledHash = location.hash;
 
@@ -533,6 +546,7 @@ async function resetPassword(email) {
   catch (e) { toast("Failed: " + e.message, "err"); }
 }
 async function logout() {
+  await djSecurity.logout();
   clearFastReads();warmMedia.clear();
   if (state._lockTick) { clearInterval(state._lockTick); state._lockTick = null; }
   if (state._tick) { clearInterval(state._tick); state._tick = null; }
@@ -630,6 +644,7 @@ async function readSetRows(idx, {fresh = false, admin = false} = {}) {
   const uid = requireSession();
   const meta = setMeta(idx);
   if (!admin && (!visibleSet(idx) || !canUseSet(idx))) return [];
+  if (!state.isAdmin) return (await djSecurity.getRows(idx)).map(normalizeRow);
   if (meta.group === OCT && !catalog.legacySplit) {
     return (await readLegacyBank()).filter(row => row.set === idx);
   }
@@ -843,6 +858,7 @@ function render() {
 
   root.innerHTML = html;
   postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();
+  djSecurity.afterRender();
   void loadRouteData();
 }
 
@@ -1419,11 +1435,13 @@ function renderAdmin() {
   const tabs = [
     { id:"overview", label:"Overview" },{ id:"students", label:"Students" },
     { id:"requests", label:"Requests" },{ id:"questions", label:"Questions" },
-    { id:"reports", label:"Reports" },{ id:"settings", label:"Settings" }
+    { id:"reports", label:"Reports" },{ id:"settings", label:"Settings" },
+    { id:"security", label:"Advanced Security" }
   ];
   const contentMap = {
     overview: adminOverviewHTML, students: adminStudentsHTML, requests: adminRequestsHTML,
-    questions: adminQuestionsHTML, reports: adminReportsHTML, settings: adminSettingsHTML
+    questions: adminQuestionsHTML, reports: adminReportsHTML, settings: adminSettingsHTML,
+    security: () => '<div id="djSecurityHost"></div>'
   };
   return `${topbarHTML()}<div class="wrap" style="padding:16px 0 80px">
     <button class="btn btn-ghost btn-sm mb-2" data-go="profile">← Back</button>
@@ -2161,8 +2179,10 @@ function stopAudio() {
 }
 async function playAudio(q) {
  if(!q?.au) return;
+ let djAudioURL;
+ try {djAudioURL=await djSecurity.mediaURL(resolveUrl(q.au),"audio");}catch(error){toast(error.message,"err");return;}
  const unlimited=!!state.practice;
- if(state._audio && state._audio.src===resolveUrl(q.au) && !state._audio.ended){
+ if(state._audio && state._audio.src===djAudioURL && !state._audio.ended){
   if(state._audio.paused) await state._audio.play().catch(()=>toast("Audio playback failed","err"));
   else state._audio.pause();
   return;
@@ -2174,7 +2194,7 @@ async function playAudio(q) {
   const u=new SpeechSynthesisUtterance(q.au.slice(4));u.lang="ja-JP";u.rate=.85;
   u.onstart=()=>{q.played=(q.played||0)+1;if(state.exam)saveExamState(state.exam);};speechSynthesis.speak(u);return;
  }
- const a=state._audio=new Audio(resolveUrl(q.au));
+ const a=state._audio=new Audio(djAudioURL);
  let counted=false;
  a.onplaying=()=>{if(!counted){q.played=(q.played||0)+1;counted=true;} if(state.exam) saveExamState(state.exam);};
  const update=()=>{
@@ -2282,6 +2302,7 @@ function renderPracticeScreen() {
   if ($("playBtn")) $("playBtn").onclick = () => playAudio(q);
   bindMedia();
   bindFastButtons(root);
+  djSecurity.afterRender();
 }
 function practiceSelect(i) {
   const pr = state.practice;
@@ -2519,6 +2540,7 @@ function renderStudentRows(users) {
         </div>
       </div>
       <p class="muted small">Joined ${fmtDate(u.createdAt)}</p><p class="muted small">Note: ${esc(u.note||u.premium?.note||"No note")}</p><p class="muted small">Premium expires: ${fmtDate(u.premium?.expiry)}</p><div class="actions">
+        <button data-dj-profile="${esc(u.uid)}">Security Profile</button>
         <button data-uact="grant-prem" data-uid="${u.uid}">Grant Premium</button>
         <button data-uact="revoke" data-uid="${u.uid}">Remove Premium</button><button data-uact="note" data-uid="${u.uid}">Edit Note</button><button data-uact="device" data-uid="${u.uid}">Reset Device</button>
         <button class="${u.status === "blocked" ? "preview" : "del"}" data-uact="toggle-block" data-uid="${u.uid}" data-status="${u.status}">${u.status === "blocked" ? "Unblock" : "Block"}</button>
@@ -2905,6 +2927,7 @@ async function freshProfile() {
 
 async function ensureSetAccess(idx, profile) {
   if (!defaultSets[idx]) throw new Error("Invalid mock test set");
+  if (!state.isAdmin) await djSecurity.assertAllowed();
   if (!profile) [, profile] = await Promise.all([readCatalog(true), freshProfile()]);
   if (!visibleSet(idx)) { comingSoon(); return false; }
   if (state.isAdmin) return true;
@@ -2971,6 +2994,7 @@ document.addEventListener("visibilitychange", () => {
 let authGeneration = 0;
 onAuthStateChanged(auth, async (user) => {
   const generation = ++authGeneration;
+  djSecurity.reset();
   const previousUid = state.user?.uid;
   clearInterval(presenceTimer);
   clearInterval(state._tick);
@@ -3014,6 +3038,7 @@ onAuthStateChanged(auth, async (user) => {
     const profile = await ensureUserProfile(user);
     if (generation !== authGeneration || auth.currentUser?.uid !== user.uid) return;
     state.profile = profile;
+    void djSecurity.login().catch(error => {if(auth.currentUser?.uid===user.uid)toast("Security backend: " + error.message,"warn");});
     loadedViews.set(`${user.uid}:profile-refresh`,{time:Date.now()});
     if (profile.status !== "active" && !state.isAdmin) {
       state.screen = "home";
@@ -3039,6 +3064,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* Keyboard shortcuts for exam */
 window.addEventListener("keydown", (e) => {
   if (state.screen !== "exam") return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable) return;
   if (e.target.matches("input, textarea, select")) return;
   if (document.querySelector(".overlay.show")) return;
   const k = e.key.toLowerCase();
@@ -3175,8 +3201,8 @@ async function safeAction(name,data={}){
 function hasPremium(){return !!state.user && state.profile?.status!=="blocked" && (state.isAdmin || !!state.profile?.premium && daysLeft(state.profile.premium.expiry)>0);}
 
 function audioClock(sec){return Number.isFinite(sec)?`${pad(Math.floor(sec/60))}:${pad(Math.floor(sec%60))}`:"00:00";}
-function mediaMarkup(q){return `<div class="media fixed-media">${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" decoding="async" fetchpriority="high" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au?`<div class="audio-row" id="audRow"><button class="play-btn" id="playBtn" aria-label="Play or pause audio">Play</button><div class="audio-details"><span id="audioTime">00:00 / 00:00</span><progress id="audioProgress" value="0" max="100" aria-label="Audio progress"></progress><small id="audioLeft">${state.practice?"Unlimited practice":Math.max(0,MAX_PLAYS-(q.played||0))+" plays left"}</small></div></div>`:""}</div>`;}
-function previewMedia(q){return `${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":`<audio controls preload="none" src="${esc(resolveUrl(q.au))}"></audio>`:""}`;}
+function mediaMarkup(q){return `<div class="media fixed-media">${q.img?`<div class="image-slot"><img ${djSecurity.mediaAttributes(resolveUrl(q.img),esc)} alt="Question illustration" decoding="async" fetchpriority="high" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au?`<div class="audio-row" id="audRow"><button class="play-btn" id="playBtn" aria-label="Play or pause audio">Play</button><div class="audio-details"><span id="audioTime">00:00 / 00:00</span><progress id="audioProgress" value="0" max="100" aria-label="Audio progress"></progress><small id="audioLeft">${state.practice?"Unlimited practice":Math.max(0,MAX_PLAYS-(q.played||0))+" plays left"}</small></div></div>`:""}</div>`;}
+function previewMedia(q){return `${q.img?`<div class="image-slot"><img ${djSecurity.mediaAttributes(resolveUrl(q.img),esc)} alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":`<audio controls preload="none" ${djSecurity.mediaAttributes(resolveUrl(q.au),esc)}></audio>`:""}`;}
 
 function openQuestionReport() {
   const exam = state.practice || state.exam;
@@ -3213,6 +3239,7 @@ function openQuestionReport() {
 }
 
 function bindMedia(){
+ djSecurity.bindMedia();
  prefetchUpcoming();
  document.querySelectorAll("[data-image-zoom]").forEach(b=>b.onclick=()=>{const img=b.parentElement.querySelector("img");if(img?.naturalWidth)openImageZoom(img.src);});
 
@@ -3229,8 +3256,8 @@ function bindMedia(){
 }
 
 const mediaJobs=new Map(),heldMedia=new Map();
-function warmAsset(source,isAudio=false,priority="low"){
- const url=resolveUrl(source);if(!url||/^(tts:|scene:)/.test(url))return Promise.resolve(true);
+async function warmAsset(source,isAudio=false,priority="low"){
+ let url;try{url=await djSecurity.mediaURL(resolveUrl(source),isAudio?"audio":"image");}catch{return false;}if(!url||/^(tts:|scene:)/.test(url))return Promise.resolve(true);
  if(Date.now()-(warmMedia.get(url)||0)<300000)return Promise.resolve(true);
  if(mediaJobs.has(url))return mediaJobs.get(url);
  const job=new Promise(resolve=>{
@@ -3255,7 +3282,7 @@ function openImageZoom(src){
  const dialog=document.createElement("dialog");dialog.className="image-viewer";
  dialog.innerHTML=`<div class="zoom-toolbar"><button type="button" data-scale aria-label="Zoom in">⊕</button><button type="button" data-close aria-label="Zoom out and close">⊖ Close</button></div><div class="zoom-scroll"><img src="${esc(src)}" alt="Enlarged question image"></div>`;
  document.body.append(dialog);let large=false;const button=dialog.querySelector("[data-scale]");button.onclick=()=>{large=!large;dialog.classList.toggle("magnified",large);button.textContent=large?"⊖":"⊕";button.setAttribute("aria-label",large?"Zoom out":"Zoom in");};
- dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();
+ dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();djSecurity.afterRender();
 }
 async function copyText(value){try{await navigator.clipboard.writeText(value);toast("Copied","ok");}catch{modal("Copy this value",`<input class="input" readonly value="${esc(value)}" onclick="this.select()">`);}}
 async function openPayment(planId){

@@ -1,0 +1,224 @@
+DREAM JAPAN ADVANCED SECURITY — COMPLETE SOURCE PACKAGE
+Prepared 29 November 2026
+
+WHAT IS INCLUDED
+
+The full original index.html, style.css, script.js and firestore.rules are here,
+with the approved security integration. style.css remains byte-for-byte identical.
+New security CSS/JavaScript modules and Firebase Functions are REQUIRED parts of
+this package. Uploading only the four root files will not run the security system.
+Existing Firebase configuration, collection names, questions, results and source
+media are preserved. No production deployment or existing-data migration was run.
+Existing exam scoring/timer/navigation/registration functions are preserved;
+automated preservation tests compare twenty original function-body hashes.
+
+READ BEFORE DEPLOYMENT
+
+This is a backend-dependent release. Deploying just the frontend against the old
+backend/rules will leave student questions and protected media unavailable.
+Missing private-media mappings intentionally fail closed; there is no insecure
+public-media fallback. Prepare and validate the backend/media FIRST, then cut
+over the frontend and Firestore rules together. A prior client cannot read banks
+after the supplied rules deny direct student bank access.
+
+The supplied folder is a source package, not a complete Git checkout. It lacks
+the actual photos/, audio/, icons/, manifest.webmanifest and sw.js. Keep those
+existing repository assets; inspect the actual service worker before release.
+The cache version on script.js modulepreload/import was updated together. If
+sw.js intercepts navigation/modules or media, update its cache policy so old HTML
+and scripts cannot strand students after cutover, and never cache protected bytes.
+
+The public originals remain public. Copying them to private Firebase Storage
+does not revoke GitHub Pages/raw GitHub links, copies, history or forks. Their
+hosting/repository access must be restricted separately, only after authorized
+review. This package does not remove or move any original media. Without that
+step, the direct-public-media-access requirement remains incomplete.
+
+No browser can prevent all screenshots, recording, physical-camera capture or
+inspection of displayed content. Text and selected-set answer keys remain in
+browser memory to preserve existing browser scoring. The backend returns only
+one authorized selected set, including when the original bank contains six sets.
+Past Google Forms are external and do not receive this site's protection.
+
+FILES AND INTEGRATION
+
+index.html: existing markup + security stylesheet + module cache version.
+style.css: unchanged existing full stylesheet.
+script.js: existing full app with bounded integration hooks, protected delivery,
+           security admin tab and a student Security Profile button.
+firestore.rules: existing rules + server-owned security collection rules, block
+                 access checks and admin-only direct question-bank reads.
+security/: frontend modules, new CSS, merged indexes, Storage rules and tests.
+functions-security/: Node 22 backend, private media registrar and dependencies.
+firebase.security.json: separate security deployment configuration. The existing
+firebase.json and firestore.indexes.json remain unchanged.
+
+security/INTEGRATION-CHANGES.txt lists the applied integration points.
+security/tests/preservation-baseline.json records original source hashes.
+The original eight-file package was backed up before editing at workspace root
+as Dream-Japan-Original-Before-Security.zip.
+
+BACKEND SETUP (AUTHORIZED PROJECT ADMINISTRATOR)
+
+1. Use Node.js 22, a current Firebase CLI and project dream-japan-9cad8. Verify
+   billing/Functions availability, the actual database/Storage location, current
+   deployed rules/indexes and all authorized production domains. Use Application
+   Default Credentials/server identity for scripts. Never place a service-account
+   JSON, refresh token or private key in GitHub Pages or this repository.
+
+2. From functions-security install production dependencies:
+     npm install
+   Or use the included pnpm lockfile with an appropriate pnpm version:
+     pnpm install --frozen-lockfile
+   The deployed runtime is Node 22. Local code tests used the host Node runtime.
+   Deploying functions may incur charges; verify budgets/region before deploying.
+
+3. From the root Dream-Japan-Update folder deploy the backend codebase:
+     firebase deploy --config firebase.security.json --only functions:dream-japan-security --project dream-japan-9cad8
+   Parameters:
+     DJ_SECURITY_REGION = asia-south1 by default; choose the appropriate existing
+                          Firebase data region before first production deploy.
+     DJ_ALLOWED_ORIGINS = https://deepakrajpant.github.io by default; add actual
+                          custom origins separated by commas. No wildcard.
+     DJ_ENFORCE_APP_CHECK = false initially. After registering this existing web
+                           app with reCAPTCHA Enterprise, put its PUBLIC site key
+                           in security/config.js and enable this parameter.
+   Set security/config.js SECURITY_ENDPOINT to the exact dreamJapanSecurity URL
+   returned by the CLI (especially if the selected region differs).
+   No client-provided admin role is trusted; backend verification uses the same
+   verified owner email as the original app. Tokens are verified for revocation.
+
+4. Register private media using the actual existing repository checkout:
+     node functions-security/register-media.mjs --source-root "C:\path\to\actual\repo"
+   This default is a dry run. Review the list, then:
+     node functions-security/register-media.mjs --source-root "C:\path\to\actual\repo" --apply
+   It reads current banks and copies local image/audio files to protected-exams/,
+   creates security_media mappings and preserves all source files and bank data.
+   Supported image formats: PNG/JPEG/WebP. Supported audio: MP3/M4A/OGG/WAV/WebM.
+   Images are limited to 10 MB / 25 million pixels; audio to 32 MB. Audio uses
+   authorized fetch/blob playback, preserving seeking on the downloaded blob.
+   First audio playback waits for the authenticated fetch; measure latency with
+   real files, networks and target devices before accepting the rollout.
+   External media hosts require reviewed local copies and appropriate mappings;
+   the registrar intentionally refuses arbitrary remote fetching. Re-register
+   after adding/changing media via the existing question editor/import feature.
+   Existing scene: images and tts: speech remain compatible.
+
+5. Review security/storage.rules against the ACTUAL deployed Storage rules before
+   deploying. No prior Storage policy was supplied, so this file denies direct
+   client access by default. Merge unrelated existing paths if needed. Any broad
+   allow must exclude protected-exams/; a deny cannot override another allow.
+   Remove public object IAM/ACL grants and old download tokens for private assets.
+   Check Cloud Storage bucket policies as well as Firebase rules.
+   Then deploy the reviewed Storage rules:
+     firebase deploy --config firebase.security.json --only storage --project dream-japan-9cad8
+
+6. security/firestore.indexes.json contains all supplied existing indexes plus
+   the security indexes. Merge any additional LIVE indexes before deployment and
+   refuse any unexpected index deletion. Deploy indexes and wait until enabled:
+     firebase deploy --config firebase.security.json --only firestore:indexes --project dream-japan-9cad8
+   Set a TTL on security_rate_limits.expiresAt in the Firebase/Google Cloud
+   console to clean short-lived request counters. Do NOT use session expiry as
+   a history TTL: expired sessions are useful history. Establish a retention and
+   access policy for student logs and IP/device information before production.
+
+7. Run isolated emulator/staging permission and regression tests. Avoid connecting
+   emulator clients to production services. Test the supplied rules with actual
+   students/admin and sample copies of the real question/media formats. The
+   frontend endpoint is configured in security/config.js; any emulator-only Auth
+   and Firestore connections belong in a test copy, never an accidental live
+   deployment. See verification scope below.
+
+8. Coordinate frontend and Firestore rules cutover outside an active exam window:
+     firebase deploy --config firebase.security.json --only firestore:rules --project dream-japan-9cad8
+   Upload the full frontend files AND security/ modules to the existing GitHub
+   Pages structure. Keep existing assets/CNAME/icons/manifest and hosting paths.
+   Confirm the service worker is serving the new frontend before opening exams.
+   Confirm public-origin access restrictions separately; that step is not done
+   by the code or these rules. Do not publish stale copies over the new files.
+
+ADMIN USE
+
+Open existing Admin Dashboard > Advanced Security. Existing tabs stay available.
+Use Security Profile on an existing student row, or enter a UID in the new panel.
+History supports UID/type filters and 25-record cursor pages. Active presence
+uses 90-second heartbeats and a five-minute expiry; hidden tabs stop heartbeats.
+The bounded live list shows up to 50 active sessions; summary totals refresh at
+most once a minute while visible. Multiple tabs/devices are hints, not proof.
+Network data records the transport peer when available; it may be a proxy, and
+is never represented as a guaranteed student IP. No external IP lookup is used.
+
+Send Warning, Temporary Block (30m/1h/24h/custom), Permanent Block, Unblock,
+Reset Warning Count and full history are available. Permanent blocking asks for
+confirmation. Each action is reauthorized and audited server-side. Resetting
+warnings preserves warning history. A security unblock does not change an old
+users.status block; use the existing Students controls for that legacy state.
+Unblock gives a 24-hour automatic-block override; manual admin blocks still work.
+Legacy users.status changes are audited by the auth-context Firestore trigger.
+
+Generated Student Code Numbers use a deterministic server-owned DJ- identifier
+and are labeled generated in security_profiles.codeSource. They are not claimed
+to be prior institutional student numbers. No existing profile fields are changed.
+The repeated watermark includes branding, generated code and session identifier;
+image delivery also burns those details into pixels, including zoomed views.
+
+All ten requested toggles and configurable thresholds are in Security settings.
+Automatic permanent blocking defaults OFF. Warnings default ON, temporary/permanent
+automatic enforcement default OFF. Browser contributions are capped at 30 and
+never trigger automatic serious enforcement. An independently reviewed severe
+violation is explicitly confirmed by an admin before it can qualify for optional
+permanent automation. Ordinary image/audio/prefetch access has zero risk weight.
+Request safety limits continue even when optional rapid monitoring is disabled.
+Document your monitoring/retention policy for students and limit log access.
+
+FAILURES AND RECOVERY
+
+An unavailable backend does not replace the login/registration UI or sign the
+user out merely because security session setup failed. Protected set admission
+and media delivery require the backend and fail closed. Recover a failed media
+load by reloading the view after fixing registration/connectivity. Session expiry
+requires renewal and is retried by the client; heartbeat does not extend an already
+expired backend session. Abrupt close is shown as expiry, not proven logout.
+End-of-session browser activity batches are best effort; client logs are not
+treated as authoritative evidence. Server request/authorization logs are separate.
+
+A confirmed live block stops protected playback and saves the exam checkpoint;
+the original wall-clock timer continues to determine remaining time on resume.
+Manual block/unblock never extends the original exam duration. Missing media is
+not scored as theft. Admin actions are not retried automatically after an unknown
+network failure; inspect audit history before issuing a new action.
+
+Roll back by coordinating the original frontend AND original rules using the
+untouched backup, only after reviewing whether that reopens bank/media access.
+Preserve new history and private objects during rollback. Do not delete existing
+or new data as an incidental rollback step.
+
+VERIFICATION SCOPE
+
+Run from this package root (no dependencies needed for core tests):
+  node --test security/tests/*.test.mjs
+
+Local coverage: backend service with a transactional in-memory Firestore adapter;
+auth roles, cross-user sessions, legacy set filtering, media manifests/current-set
+authorization, missing-media fail-closed behavior, warnings/history, idempotency,
+temporary expiry/permanent confirmation/unblock, risk source boundaries, settings
+and scoped DOM event handling. Twenty original function sections and style.css
+are compared against original hashes. JavaScript syntax checks are separate.
+
+These tests do not replace Firebase Rules emulator tests, actual token verification,
+live student/admin sign-in, real audio/image fetches, production database access,
+service-worker rollout or desktop/Android/iPhone accessibility/layout checks.
+Those require the real repository, project authorization and actual accounts.
+No live-site deployment or live end-to-end pass is claimed.
+
+Check all four exam sections, start/resume/timer/submit/scoring/reviews/results,
+free/premium/unpublished/blocked access, every existing admin tab, question editing,
+media playback limits/zoom/prefetch, keyboard and form accessibility, network loss,
+warnings/block/unblock, audit history and mobile/desktop layouts before rollout.
+
+Firebase references:
+https://firebase.google.com/docs/functions/manage-functions
+https://firebase.google.com/docs/functions/callable
+https://firebase.google.com/docs/firestore/security/rules-structure
+https://firebase.google.com/docs/rules/rules-behavior
+https://firebase.google.com/docs/storage/web/download-files

@@ -1,0 +1,27 @@
+Approved integration changes
+
+- Import isolated security module
+- Initialize adapter with existing Firebase instances and narrow lifecycle hooks
+- Record logout and release security resources
+- Use backend-selected bank rows before legacy browser read
+- Mount security after main render
+- Add a security tab to the existing admin tab list
+- Provide isolated security panel host
+- Validate security admission before start/resume/review
+- Release old identity security listeners on auth transitions
+- Start security session after profile exists, preserving login on backend outage
+- Add student security-profile entry without changing original actions
+- Protect separately rendered practice view
+- Resolve protected media after DOM render
+- Authorize audio bytes while retaining playback and play-count logic
+- Reuse authorized audio blob when resuming
+- Use authenticated audio blob
+- Authorize existing bounded media prefetch
+- Authorize 2 media template source(s)
+- Authorize 1 media template source(s)
+- Watermark zoomed view
+- index.html: security CSS link and matching module/preload cache version.
+- firestore.rules: server-only security collections, block gate, backend-only student bank delivery.
+- style.css: byte-for-byte unchanged.
+- Existing exam keyboard handler: ignore modifier-key combinations/contenteditable so browser shortcuts never choose an answer.
+- Protected media delivery also serves admin previews after public originals are restricted; existing admin question-bank access is retained.
