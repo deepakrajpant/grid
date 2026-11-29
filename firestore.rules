@@ -9,8 +9,8 @@ service cloud.firestore {
   }
   function owner(uid){ return signedIn() && request.auth.uid == uid; }
   function activeAccount(){
-   return signedIn() && djAllowed()
-    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+   return signedIn()
+    && securityAccountOpen(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
   }
 function catalogPath(){
    return /databases/$(database)/documents/appConfig/mockTests;
@@ -47,7 +47,7 @@ function catalogPath(){
   }
   function paid(){
    let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-   return signedIn() && djAllowed() && u.status == 'active'
+   return signedIn() && securityAccountOpen(u)
     && u.premium != null && u.premium.expiry is timestamp
     && u.premium.expiry > request.time;
   }
@@ -251,135 +251,81 @@ match /leaderboard/{uid} {
    allow read, create: if admin();
    allow update, delete: if false;
   }
-  match /serverAttempts/{id} { allow read, write: if false; }
-  // Free-plan security: admin decisions are authoritative. Browser logs and
-  // browser-triggered automation remain self-reported and can be suppressed.
-  function djProfilePath(uid){ return /databases/$(database)/documents/djSecurityStudents/$(uid); }
-  function djEventPath(id){ return /databases/$(database)/documents/djSecurityEvents/$(id); }
-  function djSettings(){
-   let path = /databases/$(database)/documents/djSecuritySettings/current;
-   return exists(path) ? get(path).data : {'autoWarning':true,'autoTemporary':false,'autoPermanent':false,'warningThreshold':6,'temporaryThreshold':30,'permanentThreshold':90,'temporaryMinutes':30};
+  // The existing account checks also enforce temporary security restrictions.
+  function securityAccountOpen(u) {
+   let until = u.get('securityBlockUntil', null);
+   return u.status == 'active' && (until == null || (until is timestamp && until <= request.time));
   }
-  function djAllowed(){
-   let cp = /databases/$(database)/documents/djSecurityControls/$(request.auth.uid);
-   let pp = djProfilePath(request.auth.uid);
-   let c = exists(cp) ? get(cp).data : {'kind':'none','until':null};
-   let p = exists(pp) ? get(pp).data : {'autoBlockKind':'none','autoBlockUntil':null};
-   return c.get('kind','none') != 'permanent'
-    && (c.get('kind','none') != 'temporary' || (c.until is timestamp && c.until <= request.time))
-    && p.get('autoBlockKind','none') != 'permanent'
-    && (p.get('autoBlockKind','none') != 'temporary' || (p.autoBlockUntil is timestamp && p.autoBlockUntil <= request.time));
+  function securityActivityPath(uid) {
+   return /databases/$(database)/documents/securityActivity/$(uid);
   }
-  function djTypes(){ return ['copy','cut','paste','selection','context_menu','shortcut','image_save_attempt','image_drag','audio_save_attempt','image_access','audio_access','question_access','rapid_requests','login','logout']; }
-  function djWeight(t){ return t in ['copy','cut','paste','shortcut','image_drag'] ? 2 : t in ['selection','context_menu'] ? 1 : t == 'rapid_requests' ? 3 : 0; }
-  function djShape(d, uid){
-   return d.keys().hasAll(['uid','email','studentCode','browser','device','sessionId','createdAt','lastSeen','lastEventAt','lastEventId','lastEventType','totalEvents','suspiciousCount','riskScore','warningCount','lastWarningAt','autoBlockKind','autoBlockUntil','autoOverrideUntil','counts'])
-    && d.keys().hasOnly(['uid','email','studentCode','browser','device','sessionId','createdAt','lastSeen','lastEventAt','lastEventId','lastEventType','totalEvents','suspiciousCount','riskScore','warningCount','lastWarningAt','autoBlockKind','autoBlockUntil','autoOverrideUntil','counts'])
-    && d.uid == uid && d.email == request.auth.token.email && d.studentCode == 'DJ-' + uid
-    && d.browser is string && d.browser.size() <= 250 && d.device is string && d.device.size() <= 100
-    && d.sessionId is string && d.sessionId.size() <= 80
-    && d.totalEvents is int && d.totalEvents >= 0 && d.suspiciousCount is int && d.suspiciousCount >= 0
-    && d.riskScore is int && d.riskScore >= 0 && d.riskScore <= 100
-    && d.warningCount is int && d.warningCount >= 0
-    && d.counts is map && d.counts.keys().hasOnly(djTypes())
-    && d.lastSeen == request.time;
+  function securityEventPath(uid, eventId) {
+   return /databases/$(database)/documents/securityActivity/$(uid)/events/$(eventId);
   }
-  function djInitial(d, uid){
-   return djShape(d, uid) && d.createdAt == request.time && d.lastEventAt == null
-    && d.lastEventId == '' && d.lastEventType == 'none' && d.totalEvents == 0 && d.suspiciousCount == 0
-    && d.riskScore == 0 && d.warningCount == 0 && d.lastWarningAt == null
-    && d.autoBlockKind == 'none' && d.autoBlockUntil == null && d.autoOverrideUntil == null
-    && d.counts.size() == 0;
+  function securityCount(c, key) {
+   return c[key] is int && c[key] >= 0 && c[key] <= 80;
   }
-  function djAuto(d, o){
-   let s = djSettings();
-   return (d.autoBlockKind == o.autoBlockKind && d.autoBlockUntil == o.autoBlockUntil)
-    || ((o.autoOverrideUntil == null || o.autoOverrideUntil <= request.time)
-      && o.autoBlockKind != 'permanent'
-      && ((s.autoPermanent == true && d.riskScore >= s.permanentThreshold && d.autoBlockKind == 'permanent' && d.autoBlockUntil == null)
-       || (s.autoTemporary == true && d.riskScore >= s.temporaryThreshold && d.autoBlockKind == 'temporary'
-        && (o.autoBlockKind != 'temporary' || o.autoBlockUntil <= request.time)
-        && d.autoBlockUntil is timestamp && d.autoBlockUntil > request.time
-        && d.autoBlockUntil <= request.time + duration.value(s.temporaryMinutes + 1,'m'))));
+  function securityReportValid(d) {
+   let c = d.counts;
+   let keys = ['login','logout','copy','paste','menu','imageSave','audioSave','shortcut','image','audio','rapid'];
+   return d.keys().hasOnly(['createdAt','eventDetails','counts','suspicious','severe','points','device','browser'])
+    && d.createdAt == request.time && d.browser is string && d.browser.size() <= 300
+    && d.device is string && (d.device == '' || d.device.matches('^[0-9a-fA-F]{64}$'))
+    && d.eventDetails is string && d.eventDetails.size() >= 2 && d.eventDetails.size() <= 40000
+    && c is map && c.keys().hasAll(keys) && c.keys().hasOnly(keys)
+    && securityCount(c,'login') && securityCount(c,'logout') && securityCount(c,'copy')
+    && securityCount(c,'paste') && securityCount(c,'menu') && securityCount(c,'imageSave')
+    && securityCount(c,'audioSave') && securityCount(c,'shortcut') && securityCount(c,'image')
+    && securityCount(c,'audio') && securityCount(c,'rapid')
+    && c.login <= 1 && c.logout <= 1
+    && d.severe == c.copy+c.shortcut+c.rapid
+    && d.suspicious == d.severe+c.imageSave+c.audioSave+c.paste+c.menu
+    && d.points == 2*(d.severe+c.imageSave+c.audioSave)+6*c.rapid+c.paste+c.menu
+    && d.suspicious+c.login+c.logout+c.image+c.audio >= 1
+    && d.suspicious+c.login+c.logout+c.image+c.audio <= 80;
   }
-  function djWarning(d, o){
-   let s = djSettings();
-   return (d.warningCount == o.warningCount && d.lastWarningAt == o.lastWarningAt)
-    || (s.autoWarning == true && d.riskScore >= s.warningThreshold && d.warningCount == o.warningCount + 1
-      && d.lastWarningAt == request.time && (o.lastWarningAt == null || request.time >= o.lastWarningAt + duration.value(5,'m')));
+  function securitySummaryValid(uid, old, d) {
+   let event = getAfter(securityEventPath(uid,d.lastEvent)).data;
+   let logout = event.counts.logout == 1;
+   return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt'])
+    && d.lastEvent is string && d.lastEvent.size() == 20
+    && d.updatedAt == request.time && event.createdAt == request.time
+    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
+      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
+    && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious
+    && d.copyCount == old.get('copyCount',0)+event.counts.copy
+    && d.get('logoutAt',null) == (logout ? request.time : old.get('logoutAt',null))
+    && (event.suspicious > 0
+      ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe
+      : d.get('riskAt',null) == old.get('riskAt',null) && d.get('riskId',null) == old.get('riskId',null)
+        && d.get('riskPoints',0) == old.get('riskPoints',0) && d.get('riskSevere',0) == old.get('riskSevere',0));
   }
-  function djEventUpdate(d, o, uid){
-   let e = getAfter(djEventPath(d.lastEventId)).data;
-   let w = djWeight(e.type);
-   let risk = o.riskScore + w * e.count;
-   return djShape(d, uid)
-    && d.createdAt == o.createdAt && d.autoOverrideUntil == o.autoOverrideUntil
-    && d.lastEventId != o.lastEventId && d.lastEventId is string && d.lastEventId.size() <= 100
-    && d.lastEventAt == request.time && d.lastEventType == e.type
-    && (o.lastEventAt == null || request.time >= o.lastEventAt + duration.value(15,'s') || (e.type == 'logout' && o.lastEventType != 'logout'))
-    && e.uid == uid && e.timestamp == request.time && e.source == 'browser'
-    && e.action == ((d.autoBlockKind != o.autoBlockKind || d.autoBlockUntil != o.autoBlockUntil) ? (d.autoBlockKind == 'permanent' ? 'permanent_block' : 'temporary_block') : d.warningCount > o.warningCount ? 'warning' : 'recorded')
-    && e.type in djTypes() && e.count is int && e.count >= 1 && e.count <= 10
-    && d.totalEvents == o.totalEvents + e.count
-    && d.suspiciousCount == o.suspiciousCount + (w > 0 ? e.count : 0)
-    && d.riskScore == (risk > 100 ? 100 : risk)
-    && d.counts.diff(o.counts).affectedKeys().hasOnly([e.type])
-    && d.counts[e.type] == o.counts.get(e.type, 0) + e.count
-    && djWarning(d,o) && djAuto(d,o)
-    && (w > 0 || (d.warningCount == o.warningCount && d.autoBlockKind == o.autoBlockKind && d.autoBlockUntil == o.autoBlockUntil));
+  function securityEventLinked(uid, eventId) {
+   let latest = getAfter(securityActivityPath(uid)).data;
+   return latest.lastEvent == eventId && latest.updatedAt == request.time;
   }
-  match /djSecurityStudents/{uid} {
-   allow get: if owner(uid) || admin();
-   allow list: if admin();
-   allow create: if admin() || (owner(uid) && djInitial(request.resource.data, uid));
-   allow update: if admin() || (owner(uid) && (
-     (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen'])
-       && request.resource.data.lastSeen == request.time && request.time >= resource.data.lastSeen + duration.value(2,'m'))
-     || djEventUpdate(request.resource.data, resource.data, uid)));
-   allow delete: if false;
+  match /securitySettings/policy {
+   allow get: if admin();
+   allow create, update: if admin() && request.resource.data.keys().hasOnly(['autoWarn','autoBlock'])
+    && request.resource.data.autoWarn is bool && request.resource.data.autoBlock is bool;
   }
-  match /djSecurityControls/{uid} {
-   allow get: if owner(uid) || admin();
-   allow list, create, update: if admin();
-   allow delete: if false;
+  match /securityActivity/{uid} {
+   allow read: if admin();
+   allow create: if owner(uid) && securitySummaryValid(uid,{},request.resource.data);
+   allow update: if owner(uid) && securitySummaryValid(uid,resource.data,request.resource.data);
+   match /events/{eventId} {
+    allow read: if admin();
+    allow create: if owner(uid) && eventId.size() == 20
+     && securityReportValid(request.resource.data) && securityEventLinked(uid,eventId);
+   }
   }
-  match /djSecurityEvents/{id} {
-   // Owners may check a single pending event ID to deduplicate network retries.
-   allow get: if admin() || (signedIn() && (!exists(djEventPath(id)) || resource.data.uid == request.auth.uid));
-   allow list: if admin();
-   allow create: if (admin() && request.resource.data.source == 'admin'
-      && request.resource.data.actor == request.auth.uid && request.resource.data.timestamp == request.time)
-    || (signedIn() && request.resource.data.keys().hasAll(['uid','studentCode','type','count','key','timestamp','sessionId','browser','device','source','action','riskScore'])
-      && request.resource.data.keys().hasOnly(['uid','studentCode','type','count','key','timestamp','sessionId','browser','device','source','action','riskScore'])
-      && request.resource.data.uid == request.auth.uid && request.resource.data.studentCode == 'DJ-' + request.auth.uid
-      && request.resource.data.type in djTypes() && request.resource.data.count is int && request.resource.data.count >= 1 && request.resource.data.count <= 10
-      && request.resource.data.source == 'browser' && request.resource.data.timestamp == request.time
-      && request.resource.data.key is string && request.resource.data.key.size() <= 30
-      && request.resource.data.browser is string && request.resource.data.browser.size() <= 250
-      && request.resource.data.device is string && request.resource.data.device.size() <= 100
-      && request.resource.data.sessionId is string && request.resource.data.sessionId.size() <= 80
-      && request.resource.data.action in ['recorded','warning','temporary_block','permanent_block']
-      && getAfter(djProfilePath(request.auth.uid)).data.lastEventId == id
-      && getAfter(djProfilePath(request.auth.uid)).data.lastEventAt == request.time
-      && getAfter(djProfilePath(request.auth.uid)).data.riskScore == request.resource.data.riskScore);
-   allow update, delete: if false;
-  }
-  function djValidSettings(d){
-   return d.keys().hasAll(['copyProtection','rightClickProtection','shortcutProtection','mediaMonitoring','autoWarning','autoTemporary','autoPermanent','warningThreshold','temporaryThreshold','permanentThreshold','temporaryMinutes'])
-    && d.keys().hasOnly(['copyProtection','rightClickProtection','shortcutProtection','mediaMonitoring','autoWarning','autoTemporary','autoPermanent','warningThreshold','temporaryThreshold','permanentThreshold','temporaryMinutes'])
-    && d.copyProtection is bool && d.rightClickProtection is bool && d.shortcutProtection is bool && d.mediaMonitoring is bool
-    && d.autoWarning is bool && d.autoTemporary is bool && d.autoPermanent is bool
-    && d.warningThreshold is int && d.warningThreshold >= 1 && d.warningThreshold <= 100
-    && d.temporaryThreshold is int && d.temporaryThreshold >= d.warningThreshold && d.temporaryThreshold <= 100
-    && d.permanentThreshold is int && d.permanentThreshold >= d.temporaryThreshold && d.permanentThreshold <= 100
-    && d.temporaryMinutes is int && d.temporaryMinutes >= 1 && d.temporaryMinutes <= 1440;
-  }
-  match /djSecuritySettings/{id} {
-   allow get: if signedIn() && id == 'current';
-   allow create, update: if admin() && id == 'current' && djValidSettings(request.resource.data);
-   allow list, delete: if false;
+  match /users/{uid}/securityActions/{actionId} {
+   allow read: if admin();
+   allow create: if admin() && request.resource.data.createdAt == request.time
+    && request.resource.data.actor == request.auth.uid;
   }
 
+  match /serverAttempts/{id} { allow read, write: if false; }
   match /{document=**} { allow read, write: if false; }
  }
 }
