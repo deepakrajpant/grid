@@ -3999,14 +3999,15 @@ function securityBindAdmin() {
 
   async function totals() {
     try {
-      const [stats,permanent,temporary] = await Promise.all([
-        getAggregateFromServer(reports,{suspicious:sum("totalSuspicious"),copies:sum("copyCount")}),
+      const [suspicious,copies,permanent,temporary] = await Promise.all([
+        getAggregateFromServer(reports,{total:sum("totalSuspicious")}),
+        getAggregateFromServer(reports,{total:sum("copyCount")}),
         getCountFromServer(query(users,where("status","==","blocked"))),
         getCountFromServer(query(users,where("securityBlockUntil",">",new Date())))
       ]);
       if (securityAdminPanel !== panel) return;
-      $("securityStats").innerHTML = `<div><b>${stats.data().suspicious}</b> Suspicious activities</div>
-        <div><b>${stats.data().copies}</b> Copy attempts</div>
+      $("securityStats").innerHTML = `<div><b>${suspicious.data().total}</b> Suspicious activities</div>
+        <div><b>${copies.data().total}</b> Copy attempts</div>
         <div><b>${permanent.data().count}</b> Permanent blocks</div>
         <div><b>${temporary.data().count}</b> Temporary blocks</div>`;
     } catch (error) { fail(error); }
