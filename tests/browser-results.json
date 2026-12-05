@@ -1,0 +1,5 @@
+{
+  "passed": 15,
+  "errors": [],
+  "mode": "Headless Microsoft Edge; mocked Firebase and speech; iPhone user agent, not physical Safari; no production data touched"
+}

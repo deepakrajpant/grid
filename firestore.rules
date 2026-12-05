@@ -8,9 +8,19 @@ service cloud.firestore {
     && request.auth.token.email_verified == true;
   }
   function owner(uid){ return signedIn() && request.auth.uid == uid; }
+  function securityActivityPath(uid){return /databases/$(database)/documents/securityActivity/$(uid);}
+  function oldAutoOver(a,key,reset,hours){let at=a.get(key,timestamp.date(2000,1,1));return at <= reset || at+duration.value(hours,'h') <= request.time;}
+  function securityAutoOpen(u){
+   let p=securityActivityPath(request.auth.uid);
+   let reset=u.get('securityResetAt',timestamp.date(2000,1,1));
+   return !exists(p) || (oldAutoOver(get(p).data,'autoShortAt',reset,1) && oldAutoOver(get(p).data,'autoLongAt',reset,24) && sparkAccountOpen(u,get(p).data.get('spark',{})));
+  }
+  function securityAccountOpen(u){
+   let until=u.get('securityBlockUntil',null);
+   return u.status == 'active' && (until == null || (until is timestamp && until <= request.time)) && securityAutoOpen(u);
+  }
   function activeAccount(){
-   return signedIn()
-    && securityAccountOpen(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
+   return signedIn() && securityAccountOpen(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
   }
 function catalogPath(){
    return /databases/$(database)/documents/appConfig/mockTests;
@@ -251,24 +261,56 @@ match /leaderboard/{uid} {
    allow read, create: if admin();
    allow update, delete: if false;
   }
-  // The existing account checks also enforce temporary security restrictions.
-  function securityAccountOpen(u) {
-   let until = u.get('securityBlockUntil', null);
-   return u.status == 'active' && (until == null || (until is timestamp && until <= request.time));
+  match /serverAttempts/{id} { allow read, write: if false; }
+  // Student-facing app additions. Reward balances and combined ranks are server-owned.
+  match /users/{uid}/agreements/current {
+   allow get: if owner(uid) || admin();
+   allow create, update: if owner(uid)
+    && request.resource.data.keys().hasOnly(['version','acceptedAt'])
+    && request.resource.data.version == (exists(/databases/$(database)/documents/appConfig/experience) ? get(/databases/$(database)/documents/appConfig/experience).data.get('rulesVersion',1) : 1)
+    && request.resource.data.acceptedAt == request.time;
   }
-  function securityActivityPath(uid) {
-   return /databases/$(database)/documents/securityActivity/$(uid);
+  match /users/{uid}/extraResults/{id} {
+   allow read: if owner(uid) || admin();
+   allow create: if (admin() || (owner(uid) && paid()))
+    && request.resource.data.keys().hasOnly(['attemptCount','cloudSaved','attemptId','setIdx','setName','passMarks','score','maxScore','percentage','correct','wrong','unanswered','sections','timeUsed','startedAt','submittedAt','savedAt'])
+    && request.resource.data.attemptId == id
+    && request.resource.data.setIdx is int && request.resource.data.setIdx >= 1001
+    && request.resource.data.setIdx <= 900001
+    && request.resource.data.setName is string && request.resource.data.setName.size() <= 100
+    && request.resource.data.score is number && request.resource.data.score >= 0
+    && request.resource.data.maxScore is int && request.resource.data.maxScore > 0 && request.resource.data.maxScore <= 1000
+    && request.resource.data.score <= request.resource.data.maxScore
+    && request.resource.data.sections is list && request.resource.data.sections.size() <= 4
+    && request.resource.data.percentage is int && request.resource.data.percentage >= 0 && request.resource.data.percentage <= 100
+    && request.resource.data.savedAt == request.time && request.resource.data.cloudSaved == true;
+   allow update: if false;
+   allow delete: if admin();
   }
-  function securityEventPath(uid, eventId) {
-   return /databases/$(database)/documents/securityActivity/$(uid)/events/$(eventId);
+  match /studentFeedback/{uid} {
+   allow read: if admin() || (signedIn() && (resource.data.status == 'approved' || owner(uid)));
+   allow create, update: if admin() || (owner(uid) && activeAccount()
+    && request.resource.data.keys().hasOnly(['uid','name','text','rating','passed','status','updatedAt'])
+    && request.resource.data.uid == uid && request.resource.data.status == 'pending'
+    && request.resource.data.name is string && request.resource.data.name.size() <= 80
+    && request.resource.data.text is string && request.resource.data.text.size() >= 10 && request.resource.data.text.size() <= 2000
+    && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+    && request.resource.data.passed == true && request.resource.data.updatedAt == request.time);
+   allow delete: if admin();
   }
-  function securityCount(c, key) {
-   return c[key] is int && c[key] >= 0 && c[key] <= 80;
+  match /appNotifications/{id} {
+   allow read: if admin() || (signedIn() && resource.data.targetUid in ['all',request.auth.uid]);
+   allow write: if admin();
   }
-  function securityReportValid(d) {
-   let c = d.counts;
-   let keys = ['login','logout','copy','paste','menu','imageSave','audioSave','shortcut','image','audio','rapid'];
-   return d.keys().hasOnly(['createdAt','eventDetails','counts','suspicious','severe','points','device','browser'])
+  match /leaderboardCombined/{uid} { allow read: if signedIn(); allow create, update: if admin() || (owner(uid) && activeAccount() && sparkCombinedValid(uid,request.resource.data)); allow delete: if admin(); }
+  match /aiMockTests/{id} { allow get: if admin() || (paid() && resource.data.published == true); allow list, write: if admin(); }
+  match /pastQuestionBanks/current { allow get: if admin() || paid(); allow write: if admin(); }
+  function securityEventPath(uid,id){return /databases/$(database)/documents/securityActivity/$(uid)/events/$(id);}
+  function securityCount(c,key){return c[key] is int && c[key] >= 0 && c[key] <= 80;}
+  function securityReportValid(d){
+   let c=d.counts;
+   let keys=['login','logout','copy','paste','menu','imageSave','audioSave','shortcut','image','audio','rapid'];
+   return d.keys().hasOnly(['createdAt','eventDetails','counts','suspicious','severe','points','device','browser','captureSignals','autoTier'])
     && d.createdAt == request.time && d.browser is string && d.browser.size() <= 300
     && d.device is string && (d.device == '' || d.device.matches('^[0-9a-fA-F]{64}$'))
     && d.eventDetails is string && d.eventDetails.size() >= 2 && d.eventDetails.size() <= 40000
@@ -276,20 +318,20 @@ match /leaderboard/{uid} {
     && securityCount(c,'login') && securityCount(c,'logout') && securityCount(c,'copy')
     && securityCount(c,'paste') && securityCount(c,'menu') && securityCount(c,'imageSave')
     && securityCount(c,'audioSave') && securityCount(c,'shortcut') && securityCount(c,'image')
-    && securityCount(c,'audio') && securityCount(c,'rapid')
-    && c.login <= 1 && c.logout <= 1
+    && securityCount(c,'audio') && securityCount(c,'rapid') && c.login <= 1 && c.logout <= 1
+    && d.get('captureSignals',0) is int && d.get('captureSignals',0) >= 0 && d.get('captureSignals',0) <= c.imageSave
+    && d.get('autoTier',0) == 0
     && d.severe == c.copy+c.shortcut+c.rapid
     && d.suspicious == d.severe+c.imageSave+c.audioSave+c.paste+c.menu
     && d.points == 2*(d.severe+c.imageSave+c.audioSave)+6*c.rapid+c.paste+c.menu
     && d.suspicious+c.login+c.logout+c.image+c.audio >= 1
     && d.suspicious+c.login+c.logout+c.image+c.audio <= 80;
   }
-  function securitySummaryValid(uid, old, d) {
-   let event = getAfter(securityEventPath(uid,d.lastEvent)).data;
-   let logout = event.counts.logout == 1;
-   return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt'])
-    && d.lastEvent is string && d.lastEvent.size() == 20
-    && d.updatedAt == request.time && event.createdAt == request.time
+  function securitySummaryValid(uid,old,d){
+   let event=getAfter(securityEventPath(uid,d.lastEvent)).data;
+   let logout=event.counts.logout == 1;
+   return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','hourKey','hourPoints','hourStage','autoWarningAt','autoShortAt','autoLongAt','spark'])
+    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
     && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
       || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
     && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious
@@ -298,34 +340,169 @@ match /leaderboard/{uid} {
     && (event.suspicious > 0
       ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe
       : d.get('riskAt',null) == old.get('riskAt',null) && d.get('riskId',null) == old.get('riskId',null)
-        && d.get('riskPoints',0) == old.get('riskPoints',0) && d.get('riskSevere',0) == old.get('riskSevere',0));
-  }
-  function securityEventLinked(uid, eventId) {
-   let latest = getAfter(securityActivityPath(uid)).data;
-   return latest.lastEvent == eventId && latest.updatedAt == request.time;
+        && d.get('riskPoints',0) == old.get('riskPoints',0) && d.get('riskSevere',0) == old.get('riskSevere',0))
+    && d.get('hourKey',null) == old.get('hourKey',null) && d.get('hourPoints',0) == old.get('hourPoints',0)
+    && d.get('hourStage',0) == old.get('hourStage',0) && d.get('autoWarningAt',null) == old.get('autoWarningAt',null)
+    && d.get('autoShortAt',null) == old.get('autoShortAt',null) && d.get('autoLongAt',null) == old.get('autoLongAt',null)
+    && d.spark.lastEvent == d.lastEvent && sparkStateValid(uid,old.get('spark',{}),d.spark);
   }
   match /securitySettings/policy {
-   allow get: if admin();
+   allow get: if signedIn();
    allow create, update: if admin() && request.resource.data.keys().hasOnly(['autoWarn','autoBlock'])
     && request.resource.data.autoWarn is bool && request.resource.data.autoBlock is bool;
   }
   match /securityActivity/{uid} {
-   allow read: if admin();
+   allow get: if owner(uid) || admin(); allow list: if admin();
    allow create: if owner(uid) && securitySummaryValid(uid,{},request.resource.data);
    allow update: if owner(uid) && securitySummaryValid(uid,resource.data,request.resource.data);
-   match /events/{eventId} {
+   match /events/{id} {
     allow read: if admin();
-    allow create: if owner(uid) && eventId.size() == 20
-     && securityReportValid(request.resource.data) && securityEventLinked(uid,eventId);
+    allow create: if owner(uid) && id.size() == 20 && securityReportValid(request.resource.data)
+     && getAfter(securityActivityPath(uid)).data.lastEvent == id
+     && getAfter(securityActivityPath(uid)).data.updatedAt == request.time
+     && getAfter(securityActivityPath(uid)).data.spark.lastEvent == id;
    }
   }
-  match /users/{uid}/securityActions/{actionId} {
+  match /users/{uid}/securityActions/{id} {
    allow read: if admin();
-   allow create: if admin() && request.resource.data.createdAt == request.time
-    && request.resource.data.actor == request.auth.uid;
+   allow create: if admin() && request.resource.data.createdAt == request.time && request.resource.data.actor == request.auth.uid;
   }
 
-  match /serverAttempts/{id} { allow read, write: if false; }
+  // Spark-only implementation. Every self-report, summary and automatic
+  // decision must be committed together. No Cloud Functions are required.
+  function sparkGroupRank(uid,group){let p=/databases/$(database)/documents/$(group)/$(uid);return existsAfter(p)?getAfter(p).data:{'setCount':0,'averagePercentage':0,'totalTimeUsed':0};}
+  function sparkCombinedValid(uid,d){
+   let a=sparkGroupRank(uid,'leaderboard');
+   let b=sparkGroupRank(uid,'leaderboardDecJan');
+   let count=a.setCount+b.setCount;
+   let points=math.round(a.averagePercentage*a.setCount)+math.round(b.averagePercentage*b.setCount);
+   let average=count>0 ? math.round(points*100.0/count)/100.0 : 0;
+   return d.keys().hasOnly(['name','averagePercentage','setCount','totalTimeUsed','updatedAt'])
+    && d.name is string && d.name.size() <= 80 && d.updatedAt == request.time
+    && count > 0 && count <= 12 && d.setCount == count
+    && d.totalTimeUsed == a.totalTimeUsed+b.totalTimeUsed
+    && d.averagePercentage is number && d.averagePercentage >= average-0.000001 && d.averagePercentage <= average+0.000001;
+  }
+  function sparkPeriodOpen(a,key,reset,hours){
+   let at=a.get(key,null);
+   return at == null || at <= reset || at+duration.value(hours,'h') <= request.time;
+  }
+  function sparkCustomOpen(a,key,reset){
+   let r=a.get('custom',{}).get(key,{});
+   let at=r.get('at',null);
+   return at == null || at <= reset || r.get('action','') == 'warning'
+    || (r.get('action','') == 'temporary' && at+duration.value(r.minutes,'m') <= request.time);
+  }
+  function sparkAccountOpen(u,a){
+   let reset=u.get('securityResetAt',timestamp.date(2000,1,1));
+   return sparkPeriodOpen(a,'cap1At',reset,1) && sparkPeriodOpen(a,'cap2At',reset,12) && sparkPeriodOpen(a,'cap3At',reset,24)
+    && sparkCustomOpen(a,'r0',reset) && sparkCustomOpen(a,'r1',reset) && sparkCustomOpen(a,'r2',reset)
+    && sparkCustomOpen(a,'r3',reset) && sparkCustomOpen(a,'r4',reset);
+  }
+  function sparkPolicy(){let p=/databases/$(database)/documents/appConfig/experience;return exists(p)?get(p).data:{};}
+  function sparkSame(old,d,reset){return old.get('dayKey',-1) == d.dayKey && old.get('updatedAt',timestamp.date(2000,1,1)) > reset;}
+  function sparkPrior(old,d,reset){return sparkSame(old,d,reset) ? old.get('captureStage',0) : 0;}
+  function sparkTier(n){return n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;}
+  function sparkCount(old,d,event,key,reset){
+   let prior=sparkSame(old,d,reset) ? old.get('counts',{}).get(key,0) : 0;
+   let delta=key == 'capture' ? event.get('captureSignals',0) : event.counts[key];
+   return d.counts[key] is int && d.counts[key] == prior+delta;
+  }
+  function sparkCaptureTrigger(old,d,event,p,reset){return p.get('captureAutoBlock',true) == true && event.get('captureSignals',0) > 0 && sparkTier(d.counts.capture) > sparkPrior(old,d,reset);}
+  function sparkCaptureValid(old,d,event,p,reset){
+   let trigger=sparkCaptureTrigger(old,d,event,p,reset);
+   let tier=sparkTier(d.counts.capture);
+   return d.captureStage == (trigger ? tier : sparkPrior(old,d,reset))
+    && d.cap1At == (trigger && tier == 1 ? request.time : old.get('cap1At',null))
+    && d.cap2At == (trigger && tier == 2 ? request.time : old.get('cap2At',null))
+    && d.cap3At == (trigger && tier == 3 ? request.time : old.get('cap3At',null))
+    && d.captureReason == (trigger ? p.get('captureReason','Repeated possible screenshot signals were observed. Please follow the app rules.') : old.get('captureReason',''));
+  }
+  function sparkCustomEligible(r,ctx){
+   return r.get('enabled',true) != false && r.get('targetUid','') in ['all',ctx.uid]
+    && r.get('event','') in ['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login']
+    && r.get('id','') is string && r.get('id','').size() > 0
+    && r.get('threshold',0) is int && r.get('threshold',0) > 0
+    && ctx.counts.get(r.event,0) >= r.threshold
+    && r.get('action','') in ['warning','temporary','permanent']
+    && r.get('message','') is string
+    && (r.action != 'temporary' || (r.get('minutes',0) is int && r.minutes >= 1 && r.minutes <= 525600));
+  }
+  function sparkCustomStronger(prev,r,reset){
+   let at=prev.get('at',timestamp.date(2000,1,1));
+   return at > reset && (prev.get('action','') == 'permanent'
+    || (prev.get('action','') == 'temporary' && at+duration.value(prev.minutes,'m') > request.time+duration.value(r.action == 'temporary' ? r.minutes : 0,'m')));
+  }
+  function sparkCustomValid(p,index,key,old,d,ctx){
+   let rules=p.get('customRules',[]);
+   let r=rules.size() > index ? rules[index] : {};
+   let prev=old.get('custom',{}).get(key,{});
+   let trigger=sparkCustomEligible(r,ctx) && (prev.get('id','') != r.id || prev.get('dayKey',-1) != d.dayKey || prev.get('at',timestamp.date(2000,1,1)) <= ctx.reset);
+   return d.custom[key] == (trigger && !sparkCustomStronger(prev,r,ctx.reset)
+    ? {'id':r.id,'dayKey':d.dayKey,'action':r.action,'minutes':r.action == 'temporary' ? r.minutes : 0,'message':r.message,'at':request.time} : prev);
+  }
+  function sparkWarningValid(old,d,event,p){
+   let warn=p.get('captureAutoWarn',true) == true && event.get('captureSignals',0) > 0;
+   return d.warningAt == (warn ? request.time : old.get('warningAt',null))
+    && d.warningMessage == (warn ? p.get('warningMessage','Please do not screenshot, copy or share test questions.') : old.get('warningMessage',''));
+  }
+  function sparkStateValid(uid,old,d){
+   let event=getAfter(securityEventPath(uid,d.lastEvent)).data;
+   let p=sparkPolicy();
+   let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
+   let ctx={'uid':uid,'counts':d.counts,'reset':reset};
+   return d.keys().hasOnly(['dayKey','counts','captureStage','lastEvent','updatedAt','cap1At','cap2At','cap3At','captureReason','warningAt','warningMessage','custom'])
+    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
+    && d.dayKey is int && d.dayKey*86400000 <= request.time.toMillis()+20700000
+    && (d.dayKey+1)*86400000 > request.time.toMillis()+20700000
+    && d.counts is map && d.counts.keys().hasAll(['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'])
+    && d.counts.keys().hasOnly(['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'])
+    && sparkCount(old,d,event,'copy',reset) && sparkCount(old,d,event,'shortcut',reset) && sparkCount(old,d,event,'rapid',reset)
+    && sparkCount(old,d,event,'menu',reset) && sparkCount(old,d,event,'imageSave',reset) && sparkCount(old,d,event,'audioSave',reset)
+    && sparkCount(old,d,event,'paste',reset) && sparkCount(old,d,event,'capture',reset) && sparkCount(old,d,event,'login',reset)
+    && sparkCaptureValid(old,d,event,p,reset) && sparkWarningValid(old,d,event,p)
+    && d.custom is map && d.custom.keys().hasAll(['r0','r1','r2','r3','r4']) && d.custom.keys().hasOnly(['r0','r1','r2','r3','r4'])
+    && sparkCustomValid(p,0,'r0',old,d,ctx) && sparkCustomValid(p,1,'r1',old,d,ctx)
+    && sparkCustomValid(p,2,'r2',old,d,ctx) && sparkCustomValid(p,3,'r3',old,d,ctx) && sparkCustomValid(p,4,'r4',old,d,ctx);
+  }
+  function referralAccount(uid){return /databases/$(database)/documents/referralAccounts/$(uid);}
+  function referralCodePath(code){return /databases/$(database)/documents/referralCodes/$(code);}
+  function referralBuyerOpen(uid){let u=get(/databases/$(database)/documents/users/$(uid)).data;return u.premium == null && u.get('premiumEverActivated',false) != true;}
+  match /referralAccounts/{uid} {
+   allow get: if owner(uid) || admin(); allow list: if admin();
+   allow create: if admin() || (owner(uid)
+    && request.resource.data.keys().hasOnly(['code','balance','appliedCode','referredBy','appliedAt','firstPremiumAt','locked','createdAt'])
+    && request.resource.data.code is string && request.resource.data.code.matches('^DJ-[0-9]{12}
+ }
+}
+)
+    && request.resource.data.balance == 0 && request.resource.data.appliedCode == '' && request.resource.data.referredBy == '' && request.resource.data.appliedAt == null
+    && request.resource.data.createdAt == request.time
+    && request.resource.data.locked == !referralBuyerOpen(uid)
+    && request.resource.data.firstPremiumAt == (referralBuyerOpen(uid) ? null : request.time)
+    && getAfter(referralCodePath(request.resource.data.code)).data.uid == uid);
+   allow update: if admin() || (owner(uid) && referralBuyerOpen(uid) && resource.data.firstPremiumAt == null
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appliedCode','referredBy','appliedAt'])
+    && request.resource.data.appliedCode is string && request.resource.data.appliedCode.matches('^DJ-[0-9]{12}
+ }
+}
+)
+    && request.resource.data.referredBy != uid
+    && get(referralCodePath(request.resource.data.appliedCode)).data.uid == request.resource.data.referredBy
+    && request.resource.data.appliedAt == request.time);
+  }
+  match /referralCodes/{code} {
+   allow get: if signedIn(); allow list: if admin();
+   allow create: if admin() || (signedIn() && code.matches('^DJ-[0-9]{12}
+ }
+}
+)
+    && request.resource.data.keys().hasOnly(['uid','createdAt']) && request.resource.data.uid == request.auth.uid
+    && request.resource.data.createdAt == request.time && !exists(referralAccount(request.auth.uid))
+    && getAfter(referralAccount(request.auth.uid)).data.code == code);
+  }
+  match /referralRewards/{uid} {allow get: if owner(uid) || admin(); allow list: if admin(); allow write: if admin();}
+
   match /{document=**} { allow read, write: if false; }
  }
 }

@@ -1,0 +1,38 @@
+SPARK VERSION VERIFICATION
+
+14 local logic/package tests:
+- No Firebase Functions import, backend deployment entry or functions directory.
+- Exact daily 3/5/7 capture thresholds and 1/12/24-hour durations.
+- Nepal-day reset preserves existing restriction duration.
+- Ordinary touches/media views do not count as screenshot signals.
+- Capture policy can be disabled and re-enabled.
+- Custom UID targeting, permanent restriction and admin reset.
+- A changed policy cannot shorten a stronger active restriction.
+- Referral registration/save does not require reading another student's private user profile.
+- NPR 50 to each account in the admin approval transaction, once only.
+- Reject self-referral, unknown codes and post-premium changes.
+- Manual grants and legacy revocations lock codes without purchase rewards.
+- Exact combined average recovered from group summaries.
+- Top-20 rank query reads 20 records instead of all student results.
+- Static rules checks link event + summary + decision and restrict balances/rewards.
+
+15 headless Edge browser flow groups with fake Firestore data:
+- Password show/hide and install card.
+- First-login agreement.
+- Six-category Tests hub at mobile width.
+- 50-question random test, resume, result, review.
+- 50-question section practice.
+- AI timed exam/results.
+- Official exam and result-saving transaction.
+- Profile referral display and pending review submission.
+- Admin notification and policy forms.
+- HTML passage sanitization; no runtime errors.
+- AI import publishes catalog and bank.
+- TTS callback bookkeeping / two-play limit (mock speech engine).
+- iPhone install instructions (iPhone user agent, not physical Safari).
+- Referral reward wired into the existing premium approval flow.
+- Security report and daily state produce the blocked-account UI.
+
+No live Firebase operations, billing changes or deployment were performed.
+Firestore rules have static consistency checks only; live compilation and emulator permission tests were not run.
+Physical iPhone/Android audio and native installation remain unverified.

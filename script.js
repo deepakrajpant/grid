@@ -10,8 +10,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc,
-  collection, query, where, getDocs, addDoc, serverTimestamp, getDocFromServer, orderBy, limit, startAfter, runTransaction, deleteDoc, writeBatch, getCountFromServer, onSnapshot, increment, getAggregateFromServer, sum, getDocsFromServer
+  collection, query, where, getDocs, addDoc, serverTimestamp, getDocFromServer, orderBy, limit, startAfter, runTransaction, deleteDoc, writeBatch, getCountFromServer, onSnapshot, increment, getAggregateFromServer, sum, getDocsFromServer, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+
 
 
 
@@ -608,7 +610,10 @@ function normalizeRow(r) {
   if ("marks" in row) row.marks=clean(row.marks) || null;
   if ("explanation" in row) row.explanation=clean(row.explanation);
   if(row.image && !/^(https?:|data:|scene:|photos\/)/.test(row.image)) row.image="photos/"+row.image;
-  if(row.audio && !/^(https?:|tts:|audio\/)/.test(row.audio)) row.audio="audio/"+row.audio;
+  if(row.audio && !/^(?:https?:|\/\/|tts:|data:|blob:)/i.test(row.audio)) {
+    row.audio = row.audio.replace(/^\/+/, "");
+    if (!row.audio.startsWith("audio/")) row.audio = "audio/" + row.audio;
+  }
   return row;
 }
 
@@ -822,6 +827,7 @@ function clearResult() { try { sessionStorage.removeItem(RESULT_KEY); } catch {}
 function render() {
   const root = $("app");
   const s = state.screen;
+  if (experienceGate(root)) return;
   if (s !== "admin" || adminTab !== "security" || !state.isAdmin) securityCloseAdmin();
   if (state.user && !state.isAdmin && securityIsBlocked(state.profile)) {
     root.innerHTML = securityBlockedHTML();
@@ -837,6 +843,8 @@ function render() {
     else html = renderLogin();
   } else if (s === "loading") html = renderLoading();
   else if (s === "login" || s === "signup" || s === "home") html = renderHomeScreen();
+  else if (s === "tests") html = renderTestsHub();
+  else if (s === "ai-tests") html = renderAIList();
   else if (s === "sets") html = renderSets();
   else if (s === "past-sets") html = renderPastSets();
   else if (s === "start") html = renderStart();
@@ -853,7 +861,7 @@ function render() {
 
   root.innerHTML = html;
   securityProtect(root);
-  postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();
+  postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();experienceAfterRender();
   void loadRouteData();
 }
 
@@ -875,13 +883,13 @@ function bottomNavHTML(active) {
   if (!state.user) return "";
   const items = [
     { key:"home", icon:"", label:"Home" },
-    { key:"sets", icon:"", label:"Tests" },
+    { key:"tests", icon:"", label:"Tests" },
     { key:"premium", icon:"", label:"Premium" },
     { key:"profile", icon:"", label:"Profile" }
   ];
   return `<nav class="bottom-nav"><div class="bnav-inner">${items.map(it => `
     <button class="bnav-item ${active === it.key ? "on" : ""}" data-nav="${it.key}">
-      <span class="ic">${navIcon(it.key)}</span><span>${it.label}</span>
+      <span class="ic">${navIcon(it.key === "tests" ? "sets" : it.key)}</span><span>${it.label}</span>
     </button>`).join("")}</div></nav>`;
 }
 
@@ -1012,7 +1020,7 @@ function renderSets() {
         </span>
         ${set.isPublished ? `<span class="badge ${set.access === "free" ? "badge-success" : "badge-prem"}">${set.access === "free" ? "Free" : "Premium"}</span>` : '<span class="badge badge-info">Coming Soon</span>'}
       </button>`).join("")}
-  </div>${bottomNavHTML("sets")}`;
+  </div>${bottomNavHTML("tests")}`;
 }
 function passageHTML(value){
  const template=document.createElement("template");template.innerHTML=String(value||"");
@@ -1030,7 +1038,7 @@ function passageHTML(value){
   if(color && CSS.supports("color",color))node.style.color=color;
  }}clean(template.content);return template.innerHTML;
 }
-function questionActions(){return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button><button type="button" class="question-tool" data-bookmark="current">Bookmark</button></div>`;}
+function questionActions(){if(state.exam?.set?.idx>12)return "";return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button><button type="button" class="question-tool" data-bookmark="current">Bookmark</button></div>`;}
 function showPreparing(title,detail){modal(title,`<div class="preparing-panel" role="status" aria-live="polite"><div class="prep-orbit"><span>DJ</span></div><p>${esc(detail)}</p><div class="prep-track"><i></i></div><small>Please wait a moment</small></div>`,[]);}
 function sectionPercent(section){const items=section.items||[];return items.length?Math.round(items.filter(it=>it.yourAns!=null&&it.yourAns===it.correctAns).length/items.length*100):0;}
 
@@ -1214,7 +1222,8 @@ async function openResultReview(filter) {
   if (!result) return;
   const uid = requireSession();
   try {
-    if (!await ensureSetAccess(result.setIdx)) return;
+    if (result.setIdx <= 12 && !await ensureSetAccess(result.setIdx)) return;
+    if (result.setIdx > 12) await assertExperienceAccess();
     if (!result.sections?.some(section => section.items?.some(item => typeof item.q === "string")) && result.savedAt) {
       const snap = await memoRead(`review:${result.attemptId}`, () =>
         getDocFromServer(doc(db,"users",uid,"resultReviews",setKey(result.setIdx))), 30000);
@@ -1254,7 +1263,7 @@ function renderReview() {
             <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px">Q${it.idx + 1}${it.yourAns == null ? " · not answered" : ""}</div>
             <div class="q-text">${esc(it.q)}</div>${it.p ? `<div class="passage">${passageHTML(it.p)}</div>` : ""}
             ${it.img ? `<img src="${esc(it.img)}" loading="lazy" style="width:100%;border-radius:10px;margin-bottom:8px" onerror="this.style.display='none'">` : ""}
-            ${it.au && !it.au.startsWith("tts:") ? `<audio controls preload="none" src="${esc(resolveUrl(it.au))}"></audio>` : ""}
+            ${it.au && !it.au.startsWith("tts:") ? nativeAudioMarkup(it.au) : ""}
             
             ${(it.o || []).map((txt, i) => {
               if (i === 3 && !txt) return "";
@@ -1361,11 +1370,11 @@ function renderPractice() {
   return `${topbarHTML()}<div class="wrap" style="padding:16px 0 80px">
     <button class="btn btn-ghost btn-sm mb-2" data-go="home">← Back</button>
     <h2 class="mb-1">Quick Practice</h2>
-    <p class="muted mb-3">Choose a section — 10 questions, no timer</p>
+    <p class="muted mb-3">Choose a section — 50 random questions, no timer</p>
     ${SECTIONS.map(s => `
       <div class="practice-card" data-practice="${s.key}">
         <div class="ic">${s.icon}</div>
-        <div style="flex:1"><h4>${esc(s.name)}</h4><p>10 questions · ${s.marks} marks each</p></div>
+        <div style="flex:1"><h4>${esc(s.name)}</h4><p>50 questions · ${s.marks} marks each</p></div>
         <div style="color:var(--purple);font-size:20px">→</div>
       </div>`).join("")}
   </div>`;
@@ -1405,23 +1414,8 @@ function renderBookmarks() {
 }
 
 function renderLeaderboard() {
-  const lb = state.leaderboards?.[studentGroup()] || [];
-  return `${topbarHTML()}<div class="wrap" style="padding:16px 0 80px">
-    <button class="btn btn-ghost btn-sm mb-2" data-go="home">← Back</button>
-    <h2 class="mb-1"> Leaderboard</h2>
-    <div class="field"><label for="leaderboardGroup">Mock test group</label><select id="leaderboardGroup" class="input">${groupOptions(studentGroup())}</select></div>
-    <p class="muted mb-3">Top 20 by the average of the latest score from each completed set. Each set counts once.</p>
-    <div class="card">
-      ${lb.length ? lb.map((u, i) => {
-        const rankClass = i === 0 ? "gold" : i === 1 ? "silver" : i === 2 ? "bronze" : "";
-        return `<div class="lb-row">
-          <div class="lb-rank ${rankClass}">${i + 1}</div>
-          <div class="lb-info"><b>${esc(u.name)}</b><span>${u.setCount} / ${SET_NAMES.length} sets · ${u.streak}-day streak</span></div>
-          <div class="lb-score">${u.averagePercentage}%</div>
-        </div>`;
-      }).join("") : `<div class="empty">No scores yet.</div>`}
-    </div>
-  </div>`;
+ const rows=state.combinedLeaderboard||[];
+ return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost" data-go="home">← Home</button><div class="dj-lb-hero"><span>THE DREAM JAPAN TOP 20</span><h2>Every set. One leaderboard.</h2><p>October – November + December – January</p></div><p class="muted mb-2">Average of the latest attempt on each completed official set. Each set counts once. Ties: more completed sets, then less time.</p><div class="card">'+(rows.length?rows.map((u,i)=>'<div class="lb-row"><div class="lb-rank '+(['gold','silver','bronze'][i]||'')+'">'+(i+1)+'</div><div class="lb-info"><b>'+esc(u.name)+'</b><span>'+u.setCount+' / 12 sets · '+Math.round(u.totalTimeUsed/60)+' min</span></div><div class="lb-score">'+Number(u.averagePercentage).toFixed(2)+'%</div></div>').join(''):'<div class="empty">No scores yet. Admin can sync existing rankings in App &amp; rewards.</div>')+'</div></main>'+bottomNavHTML('tests');
 }
 
 /* ============ ADMIN ============ */
@@ -1430,10 +1424,10 @@ function renderAdmin() {
   const tabs = [
     { id:"overview", label:"Overview" },{ id:"students", label:"Students" },
     { id:"requests", label:"Requests" },{ id:"questions", label:"Questions" },
-    { id:"reports", label:"Reports" },{ id:"settings", label:"Settings" },{ id:"security", label:"Security" }
+    { id:"experience", label:"App & rewards" },{ id:"reports", label:"Reports" },{ id:"settings", label:"Settings" },{ id:"security", label:"Security" }
   ];
   const contentMap = {
-    overview: adminOverviewHTML, students: adminStudentsHTML, requests: adminRequestsHTML,
+    experience: renderExperienceAdmin, overview: adminOverviewHTML, students: adminStudentsHTML, requests: adminRequestsHTML,
     questions: adminQuestionsHTML, reports: adminReportsHTML, settings: adminSettingsHTML, security: securityAdminHTML
   };
   return `${topbarHTML()}<div class="wrap" style="padding:16px 0 80px">
@@ -1755,7 +1749,8 @@ if ($("mockGroup")) $("mockGroup").onchange = e => navigate("sets", {group:e.tar
   const retryBtn = $("retryBtn");
   if (retryBtn) retryBtn.onclick = () => {
     const r = loadResult();
-    if (r) navigate("start", {set:r.setIdx-1,group:groupFor(r.setIdx)});
+    if (r?.setIdx > 12) navigate(r.setIdx===900001?"tests":"ai-tests");
+    else if (r) navigate("start", {set:r.setIdx-1,group:groupFor(r.setIdx)});
   };
   if (state.screen === "result") {
     setTimeout(() => {
@@ -1821,7 +1816,7 @@ async function beginExam(setIdx, force = false) {
       const set = examSet(idx, rows);
       set.sections = set.sections.filter(section => section.questions.length);
       if (!set.sections.length) throw new Error("This set has no questions.");
-      void warmAsset(set.sections[0].questions[0].img,false,"high");
+      void warmAsset(set.sections[0].questions[0].img,"high");
       const sections = structuredClone(set.sections);
       state.exam = {set,setIdx,sections,attemptId:uuid(),si:0,qi:0,left:set.duration*60,paused:false,
         answeredCount:0,maxReachable:0,startedAt:Date.now()};
@@ -1837,6 +1832,7 @@ async function beginExam(setIdx, force = false) {
 
 async function resumeExamFromSaved(saved) {
   return onceJob("resumeExam", async () => {
+    if (saved.snapshot?.idx > 12) return resumeExtraExam(saved);
     const idx = saved.setIdx + 1;
     const failure = () => {clearExamState(); replaceNavigate("sets", {group:groupFor(idx)});};
     try {
@@ -2057,7 +2053,7 @@ async function finishExam() {
   };
 
   saveResult(result);
-  state.results = latestBySet([result, ...state.results]);
+  if (result.setIdx <= 12) state.results = latestBySet([result, ...state.results]);
   saveLocalAttempts();
   clearExamState();
   invalidateResultsCache(state.user.uid);   // force re-fetch next visit
@@ -2104,6 +2100,7 @@ async function writeLatestResults(uid, incoming) {
   const userRef = doc(db, "users", uid);
   return runTransaction(db, async tx => {
     const [user, ...snapshots] = await Promise.all([tx.get(userRef), ...refs.map(ref => tx.get(ref))]);
+    const otherGroup=group===OCT?DEC:OCT;const otherRanking=await tx.get(doc(db,GROUPS[otherGroup].leaderboard,uid));
     if (!user.exists() || (!state.isAdmin && user.data().status !== "active")) {
       throw new Error("Active premium is required to save results");
     }
@@ -2136,24 +2133,23 @@ async function writeLatestResults(uid, incoming) {
     }
     const latest = [...rows.values()];
     if (changes.size) {
-      tx.set(doc(db, GROUPS[group].leaderboard, uid), {
-        ...leaderboardSummary(latest),
-        name: String(user.data().name || "Student").slice(0, 80),
-        streak: Number(user.data().streak?.count) || 0,
-        scoreSource: "browser", updatedAt: serverTimestamp()
-      });
+      const currentRanking={...leaderboardSummary(latest),name:String(user.data().name||"Student").slice(0,80),streak:Number(user.data().streak?.count)||0,scoreSource:"browser",updatedAt:serverTimestamp()};
+      tx.set(doc(db,GROUPS[group].leaderboard,uid),currentRanking);
+      const combined=sparkCombineGroups([[{uid,...currentRanking}],otherRanking.exists()?[{uid,...otherRanking.data()}]:[]])[0];if(user.data().email!==ADMIN_EMAIL)sparkWriteCombined(tx,uid,combined);
     }
     return latest;
   });
 }
 
 async function saveResultToDb(result) {
+  if (result.setIdx > 12) return saveExtraResult(result);
   return onceJob(`save-result:${result.attemptId}`, async () => {
     const uid = requireSession();
     const group = groupFor(result.setIdx);
 
     if (state.user?.uid !== uid) throw new Error("Please sign in again");
     const latest = await writeLatestResults(uid, result);
+    clearFastReads("spark-combined-ranking");loadedViews.delete(`${uid}:combined-leaderboard`);
     if (state.user?.uid !== uid) return;
     const saved = latest.find(row => row.setIdx === result.setIdx);
     state.results = latestBySet([...latest, ...state.results.filter(row => row.attemptId !== result.attemptId)]);
@@ -2166,71 +2162,265 @@ async function saveResultToDb(result) {
     loadedViews.delete(`${uid}:leaderboard:${groupFor(result.setIdx)}`);
   });
 }
+let audioPlayer;
+
+const PAGE_AUDIO = REPO_BASE + "audio/";
+const RAW_AUDIO = "https://raw.githubusercontent.com/deepakrajpant/Info/main/audio/";
+const SITE_AUDIO = "https://drpant.com.np/audio/";
+const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
+
+function audioSources(source) {
+  const url = resolveUrl(source);
+  const base = [PAGE_AUDIO, RAW_AUDIO, SITE_AUDIO].find(prefix => url.startsWith(prefix));
+  if (!base) return [url];
+  const path = url.slice(base.length);
+  const primary = location.origin === "https://drpant.com.np" ? SITE_AUDIO : PAGE_AUDIO;
+  return [primary + path, RAW_AUDIO + path];
+}
+
+function shouldPrepareAudio(sources) {
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return appleMobile && sources.some(url => url.startsWith(RAW_AUDIO) && /\.mp3(?:[?#]|$)/i.test(url));
+}
+
+function detectedAudioType(bytes, declaredType) {
+  const tag = (position, value) => [...value].every((letter, index) =>
+    bytes[position + index] === letter.charCodeAt(0));
+  if (tag(4, "ftyp")) return "audio/mp4";
+  if (tag(0, "ID3") || (bytes[0] === 0xff && (bytes[1] & 0xe6) === 0xe2)) return "audio/mpeg";
+  if (tag(0, "RIFF") && tag(8, "WAVE")) return "audio/wav";
+  if (tag(0, "OggS")) return "audio/ogg";
+  if (tag(0, "fLaC")) return "audio/flac";
+  const type = (declaredType || "").split(";")[0].toLowerCase().trim();
+  return type.startsWith("audio/") ? type : "";
+}
+
+async function fetchPlayableAudio(sources, signal) {
+  for (const url of sources) {
+    if (signal.aborted) break;
+    if (!/^https?:\/\//i.test(url)) continue;
+    const request = new AbortController();
+    const abort = () => request.abort();
+    signal.addEventListener("abort", abort, {once: true});
+    const timer = setTimeout(abort, 10000);
+    try {
+      const response = await fetch(url, {signal: request.signal});
+      if (!response.ok || response.status === 206 ||
+          Number(response.headers.get("Content-Length")) > MAX_AUDIO_BYTES) continue;
+      const file = await response.blob();
+      if (!file.size || file.size > MAX_AUDIO_BYTES) continue;
+      const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const type = detectedAudioType(head, file.type);
+      if (type) return file.slice(0, file.size, type);
+    } catch {
+      // A blocked or unavailable host can still have a working mirror.
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
+  }
+  return null;
+}
+
+function prepareAudio(playback) {
+  const controller = new AbortController();
+  playback.download = controller;
+  playback.triedPrepared = true;
+  updateAudioUI(playback);
+  void fetchPlayableAudio(playback.sources, controller.signal).then(file => {
+    if (state._audio !== playback || controller.signal.aborted) return;
+    playback.download = null;
+    if (file) {
+      playback.blobUrl = URL.createObjectURL(file);
+      startAudio(playback, playback.blobUrl);
+    } else if (!playback.triedDirect) {
+      startAudio(playback, playback.sources[0]);
+    } else {
+      failAudio(playback);
+    }
+  });
+}
+
+function failAudio(playback) {
+  playback.attempt++;
+  playback.failed = true;
+  playback.player.pause();
+  updateAudioUI(playback);
+  toast("Audio could not load. Check your connection and tap Play to try again.", "err");
+}
+function nativeAudioMarkup(source) {
+  const sources = audioSources(source);
+  return '<audio controls preload="none">' +
+    sources.map(url => '<source src="' + esc(url) + '">').join("") +
+    '</audio>';
+}
+
 function stopAudio() {
-  if (state._audio) { try { state._audio.pause(); } catch {} state._audio = null; }
+  stopJapaneseSpeech();
+  const playback = state._audio;
+  state._audio = null;
+  if (playback) {
+    clearTimeout(playback.timer);
+    playback.download?.abort();
+    const a = playback.player;
+    a.onerror = a.onplaying = a.ontimeupdate = a.onloadedmetadata =
+      a.onpause = a.onplay = a.onended = null;
+    a.pause();
+    a.removeAttribute("src");
+    a.load();
+    if (playback.blobUrl) URL.revokeObjectURL(playback.blobUrl);
+  }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
-async function playAudio(q) {
- if(!q?.au) return;
- const unlimited=!!state.practice;
- if(state._audio && state._audio.src===resolveUrl(q.au) && !state._audio.ended){
-  if(state._audio.paused) await state._audio.play().catch(()=>toast("Audio playback failed","err"));
-  else state._audio.pause();
-  return;
- }
- if(!unlimited && (q.played||0)>=MAX_PLAYS) return toast("Audio playback limit reached","warn");
- stopAudio();
- if(q.au.startsWith("tts:")) {
-  if(!("speechSynthesis" in window)) return toast("Speech is not supported","err");
-  const u=new SpeechSynthesisUtterance(q.au.slice(4));u.lang="ja-JP";u.rate=.85;
-  u.onstart=()=>{q.played=(q.played||0)+1;if(state.exam)saveExamState(state.exam);};speechSynthesis.speak(u);return;
- }
- const a=state._audio=new Audio(resolveUrl(q.au));
- let counted=false;
- a.onplaying=()=>{if(!counted){q.played=(q.played||0)+1;counted=true;} if(state.exam) saveExamState(state.exam);};
- const update=()=>{
-  if($("playBtn")) $("playBtn").textContent=a.paused?"Play":"Pause";
-  if($("audioTime")) $("audioTime").textContent=`${audioClock(a.currentTime)} / ${audioClock(a.duration)}`;
-  if($("audioProgress")) $("audioProgress").value=isFinite(a.duration)?a.currentTime/a.duration*100:0;
-  if($("audioLeft")) $("audioLeft").textContent=unlimited?"Unlimited practice":`${Math.max(0,MAX_PLAYS-(q.played||0))} plays left`;
- };
- a.ontimeupdate=a.onloadedmetadata=a.onpause=a.onplay=a.onended=update;
- a.onerror=()=>{toast("Audio unavailable. Check the file path or connection.","err");update();};
- await a.play().catch(()=>toast("Unable to play audio. Please retry.","err"));update();
+
+function updateAudioUI(playback) {
+  if (state._audio !== playback) return;
+  const {player: a, question, unlimited, offset} = playback;
+  const time = playback.failed ? offset : a.currentTime;
+  const button = $("playBtn"), clock = $("audioTime"), progress = $("audioProgress"), left = $("audioLeft");
+  if (button) button.textContent = playback.download ? "Loading…" :
+    a.paused || playback.failed ? "Play" : "Pause";
+  if (clock) clock.textContent = audioClock(time) + " / " + audioClock(a.duration);
+  if (progress) progress.value = Number.isFinite(a.duration) && a.duration > 0 ? time / a.duration * 100 : 0;
+  if (left) left.textContent = unlimited ? "Unlimited practice" :
+    Math.max(0, MAX_PLAYS - (question.played || 0)) + " plays left";
+}
+
+function startAudio(playback, source) {
+  const {player: a, sources} = playback;
+  const attempt = ++playback.attempt;
+  const isCurrent = () => state._audio === playback && playback.attempt === attempt;
+  clearTimeout(playback.timer);
+
+  const recover = () => {
+    if (!isCurrent()) return;
+    clearTimeout(playback.timer);
+    if (Number.isFinite(a.currentTime) && a.currentTime > 0) playback.offset = a.currentTime;
+    if (playback.blobUrl && a.src === playback.blobUrl) {
+      a.removeAttribute("src");
+      a.load();
+      URL.revokeObjectURL(playback.blobUrl);
+      playback.blobUrl = null;
+      if (!playback.triedDirect) {
+        startAudio(playback, sources[0]);
+        return;
+      }
+    } else {
+      if (playback.index + 1 < sources.length) {
+        startAudio(playback, sources[++playback.index]);
+        return;
+      }
+      if (!playback.triedPrepared) {
+        playback.attempt++;
+        a.pause();
+        prepareAudio(playback);
+        return;
+      }
+    }
+    failAudio(playback);
+  };
+
+  a.onerror = recover;
+  a.onplaying = () => {
+    if (!isCurrent()) return;
+    clearTimeout(playback.timer);
+    if (!playback.counted) {
+      playback.question.played = (playback.question.played || 0) + 1;
+      playback.counted = true;
+      if (state.exam) saveExamState(state.exam);
+    }
+    updateAudioUI(playback);
+  };
+  if (source) {
+    if (source !== playback.blobUrl) playback.triedDirect = true;
+    playback.failed = false;
+    a.onloadedmetadata = () => {
+      if (state._audio !== playback) return;
+      if (playback.offset > 0 && (!Number.isFinite(a.duration) || playback.offset < a.duration)) {
+        try { a.currentTime = playback.offset; } catch {}
+      }
+      updateAudioUI(playback);
+    };
+    a.src = source;
+  }
+
+  playback.timer = setTimeout(recover, 15000);
+  // Keep the first play() call inside the original Play tap for mobile browsers.
+  a.play()?.catch(error => {
+    if (!isCurrent()) return;
+    if (error.name === "NotAllowedError") {
+      clearTimeout(playback.timer);
+      updateAudioUI(playback);
+      toast("Audio ready. Tap Play to start it.", "warn");
+      return;
+    }
+    recover();
+  });
+}
+
+function playAudio(q) {
+  if (!q?.au) return;
+  const current = state._audio;
+  if (current?.question === q && !current.player.ended) {
+    if (current.download) return;
+    if (current.failed) {
+      current.index = 0;
+      current.failed = false;
+      current.triedDirect = current.triedPrepared = false;
+      beginAudio(current);
+    } else if (current.player.paused) {
+      startAudio(current);
+    } else {
+      current.attempt++;
+      clearTimeout(current.timer);
+      current.player.pause();
+      updateAudioUI(current);
+    }
+    return;
+  }
+
+  const unlimited = !!state.practice;
+  if (!unlimited && (q.played || 0) >= MAX_PLAYS) return toast("Audio playback limit reached", "warn");
+  stopAudio();
+  if (q.au.startsWith("tts:")) { speakJapanese(q,unlimited); return; }
+
+  if (!audioPlayer) {
+    audioPlayer = new Audio();
+    audioPlayer.preload = "none";
+  }
+  const playback = state._audio = {
+    player: audioPlayer, question: q, unlimited, sources: audioSources(q.au),
+    index: 0, offset: 0, attempt: 0, timer: null, counted: false, failed: false,
+    triedPrepared: false, triedDirect: false, download: null, blobUrl: null
+  };
+  audioPlayer.ontimeupdate = audioPlayer.onpause = audioPlayer.onplay =
+    audioPlayer.onended = () => updateAudioUI(playback);
+  beginAudio(playback);
+}
+
+function beginAudio(playback) {
+  if (shouldPrepareAudio(playback.sources)) {
+    prepareAudio(playback);
+  } else {
+    startAudio(playback, playback.sources[0]);
+  }
 }
 
 /* ============ PRACTICE ============ */
 async function startPractice(sectionKey) {
-  if (!SECTIONS.some(section => section.key === sectionKey)) return;
-  const uid = state.user?.uid;
-  const pool = [];
-  try {
-    await Promise.all([readCatalog(true),checkFreeAccess()]);
-    const candidates = ALL_SET_IDS.filter(visibleSet).map(idx => ({idx, random:Math.random()}))
-      .sort((a,b) => a.random-b.random);
-    for (const {idx} of candidates) {
-      const rows = await readSetRows(idx);
-      const section = examSet(idx, rows).sections.find(s => s.key === sectionKey);
-      pool.push(...section.questions);
-      if (pool.length >= 10) break;
-    }
-  } catch (error) {toast(error.message,"err"); return;}
-  if (state.user?.uid !== uid || state.screen !== "practice") return;
-  if (pool.length < 1) return toast("Not enough questions in this section", "err");
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const picked = pool.slice(0, Math.min(10, pool.length));
-  void warmAsset(picked[0].img,false,"high");
-  const meta = SECTIONS.find(s => s.key === sectionKey);
-  state.practice = {
-    sections: [{ key: meta.key, name: meta.name, short: meta.short, marks: meta.marks,
-      questions: picked, count: picked.length, icon: meta.icon }],
-    si: 0, qi: 0, answeredCount: 0, maxReachable: 0
-  };
-  renderPracticeScreen();
+ if (!SECTIONS.some(s=>s.key===sectionKey)) return;
+ return onceJob("practice-pool",async()=>{
+  const uid=requireSession();showPreparing("Section practice","Preparing 50 different questions…");
+  try {const pool=await mixedQuestionPool();if(uid!==state.user?.uid || state.screen!=="practice")return;
+   const questions=shuffleQuestions(pool.filter(q=>q.section===sectionKey)).slice(0,50);
+   if(questions.length<50)throw Error("This section needs at least 50 published questions. Ask admin to add more.");
+   const meta=SECTIONS.find(s=>s.key===sectionKey);state.practice={sections:[{...meta,questions,count:50}],si:0,qi:0,answeredCount:0,maxReachable:0};
+   closeModal();renderPracticeScreen();
+  }catch(e){toast(e.message,"err");}finally{closeModal();}
+ });
 }
+
 function renderPracticeScreen() {
   const root = $("app");
   const pr = state.practice;
@@ -2338,6 +2528,7 @@ async function shareResult() {
 
 /* ============ ADMIN BINDINGS ============ */
 function bindAdminTab() {
+  if (adminTab === "experience") {bindExperienceAdmin();return;}
   if (adminTab === "security") securityBindAdmin();
   if (adminTab === "overview") {
     loadStats();
@@ -2897,10 +3088,7 @@ function loadRouteData() {
   }
   if (screen === "admin" && adminTab !== "students") void updatePendingCount();
   if (screen === "leaderboard") {
-    const group = studentGroup();
-    void loadView(`leaderboard:${group}`, () => loadLeaderboard(group), rows => {
-      (state.leaderboards ||= {})[group] = rows;
-    }, 30000);
+    void loadView("combined-leaderboard",sparkLoadLeaderboard,rows=>{state.combinedLeaderboard=rows;},300000);
   }
   if (screen === "bookmarks") {
     void loadView("bookmarks", async () => {try {state.bookmarkError=null;return await loadBookmarkSets();} catch(error) {state.bookmarkError=error.message;return []; }}, sets => {state.sets = sets;}, 30000);
@@ -2987,6 +3175,7 @@ let authGeneration = 0;
 onAuthStateChanged(auth, async (user) => {
   const generation = ++authGeneration;
   securityStop();
+  resetExperienceSession();
   const previousUid = state.user?.uid;
   clearInterval(presenceTimer);
   clearInterval(state._tick);
@@ -3032,6 +3221,7 @@ onAuthStateChanged(auth, async (user) => {
     state.profile = profile;
     loadedViews.set(`${user.uid}:profile-refresh`,{time:Date.now()});
     securityStart(user);
+    void loadExperienceSession();
     if (!state.isAdmin && securityIsBlocked(profile)) {
       replaceNavigate("home");
       return;
@@ -3160,14 +3350,16 @@ async function changeMembership(data){
    if(typeof planId!=='string'||!planId||planId.includes('/'))throw new Error('Select a plan first');
    const p=await tx.get(doc(db,'plans',planId));if(!p.exists())throw new Error('Plan not found');plan=p.data();
   }
+  const referralCommit=await sparkPrepareMembershipReferral(tx,uid,u.data(),action);
   // All transaction reads above this point, all writes below.
-  if(action==='revoke')tx.update(userRef,{premium:null,practiceAccess:false,searchGrams:studentGrams({...u.data(),premium:null})});
+  referralCommit?.();
+  if(action==='revoke')tx.update(userRef,{premium:null,premiumEverActivated:!!u.data().premium||!!u.data().premiumEverActivated,practiceAccess:false,searchGrams:studentGrams({...u.data(),premium:null})});
   else if(action==='resetDevice')tx.delete(bindingRef);
   else {
    if(!Number.isInteger(days)||days<1||days>3650)throw new Error('Enter 1 to 3650 whole days');
    const now=Date.now(),existing=membershipUntil(u.data().premium?.expiry)||0,note=String(data.note??(action==='approve'?'Payment approved':'')).slice(0,1000);
    const premium={plan:String(plan.name||"Premium"),planId,start:new Date(now),expiry:new Date(Math.max(now,existing)+days*86400000),note};
-   tx.update(userRef,{premium,practiceAccess:false,note,searchGrams:studentGrams({...u.data(),note,premium})});
+   tx.update(userRef,{premium,practiceAccess:false,note,premiumEverActivated:true,premiumActivationType:action,approvedPaymentRequest:action==="approve"?data.rid:null,searchGrams:studentGrams({...u.data(),note,premium})});
    if(browser)tx.set(bindingRef,{deviceId:browser,boundAt:serverTimestamp()});
    if(reqRef)tx.update(reqRef,{status:'approved',resolvedAt:serverTimestamp()});
   }
@@ -3198,7 +3390,7 @@ function hasPremium(){return !!state.user && !securityIsBlocked(state.profile) &
 
 function audioClock(sec){return Number.isFinite(sec)?`${pad(Math.floor(sec/60))}:${pad(Math.floor(sec%60))}`:"00:00";}
 function mediaMarkup(q){return `<div class="media fixed-media">${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" decoding="async" fetchpriority="high" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au?`<div class="audio-row" id="audRow"><button class="play-btn" id="playBtn" aria-label="Play or pause audio">Play</button><div class="audio-details"><span id="audioTime">00:00 / 00:00</span><progress id="audioProgress" value="0" max="100" aria-label="Audio progress"></progress><small id="audioLeft">${state.practice?"Unlimited practice":Math.max(0,MAX_PLAYS-(q.played||0))+" plays left"}</small></div></div>`:""}</div>`;}
-function previewMedia(q){return `${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":`<audio controls preload="none" src="${esc(resolveUrl(q.au))}"></audio>`:""}`;}
+function previewMedia(q){return `${q.img?`<div class="image-slot"><img src="${esc(resolveUrl(q.img))}" alt="Question illustration" loading="lazy" data-question-img><span class="image-error" hidden>Image unavailable</span><button type="button" class="image-zoom" aria-label="Zoom in image" data-image-zoom>⊕</button></div>`:""}${q.au? q.au.startsWith("tts:")?"<p>Japanese speech audio</p>":nativeAudioMarkup(q.au):""}`;}
 
 function openQuestionReport() {
   const exam = state.practice || state.exam;
@@ -3251,26 +3443,24 @@ function bindMedia(){
 }
 
 const mediaJobs=new Map(),heldMedia=new Map();
-function warmAsset(source,isAudio=false,priority="low"){
+function warmAsset(source,priority="low"){
  const url=resolveUrl(source);if(!url||/^(tts:|scene:)/.test(url))return Promise.resolve(true);
  if(Date.now()-(warmMedia.get(url)||0)<300000)return Promise.resolve(true);
  if(mediaJobs.has(url))return mediaJobs.get(url);
  const job=new Promise(resolve=>{
-  const el=isAudio?new Audio():new Image();heldMedia.set(url,el);
+  const el=new Image();heldMedia.set(url,el);
   let done=false;
-  const finish=ok=>{if(done)return;done=true;clearTimeout(timer);el.onload=el.onerror=el.oncanplaythrough=el.onloadeddata=null;if(ok)warmMedia.set(url,Date.now());else heldMedia.delete(url);resolve(ok);};
+  const finish=ok=>{if(done)return;done=true;clearTimeout(timer);el.onload=el.onerror=null;if(ok)warmMedia.set(url,Date.now());else heldMedia.delete(url);resolve(ok);};
   const timer=setTimeout(()=>finish(false),10000);
   el.onerror=()=>finish(false);
-  if(isAudio){el.preload="auto";el.oncanplaythrough=el.onloadeddata=()=>finish(true);}
-  else {el.decoding="async";el.fetchPriority=priority;el.onload=()=>finish(true);}
-  el.src=url;if(isAudio)el.load();
+  el.decoding="async";el.fetchPriority=priority;el.onload=()=>finish(true);
+  el.src=url;
  });mediaJobs.set(url,job);job.finally(()=>mediaJobs.delete(url));return job;
 }
-function warmQuestion(q,priority="low"){return Promise.all([warmAsset(q.img,false,priority),warmAsset(q.au,true,priority)]);}
 function prefetchUpcoming(){
  const ex=state.practice||state.exam;if(!ex)return;
  const upcoming=ex.sections.flatMap((s,i)=>i<ex.si?[]:i===ex.si?s.questions.slice(ex.qi+1):s.questions).slice(0,3);
- upcoming.forEach(q=>void warmQuestion(q));
+ upcoming.forEach(q=>void warmAsset(q.img));
 }
 
 function openImageZoom(src,card){
@@ -3453,12 +3643,14 @@ async function studentAction(action,uid){
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;updateInstallBanner();});
 window.addEventListener("appinstalled",()=>{deferredInstall=null;document.getElementById("installBanner")?.remove();});
 function updateInstallBanner(){
- const existing=document.getElementById("installBanner");
- if(!appConfig.installPromptEnabled||!deferredInstall||["exam","practice","admin"].includes(state.screen)||matchMedia("(display-mode: standalone)").matches){existing?.remove();return;}
- if(existing||sessionStorage.getItem("dj_install_dismiss"))return;
- const div=document.createElement("div");div.id="installBanner";div.className="install-banner";div.innerHTML='<span>Install Dream Japan for a full screen app experience.</span><button class="btn btn-primary btn-sm" id="installNow">Install</button><button class="btn btn-ghost btn-sm" id="dismissInstall">Later</button>';document.body.append(div);
- $("installNow").onclick=async()=>{await deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;div.remove();};
- $("dismissInstall").onclick=()=>{sessionStorage.setItem("dj_install_dismiss","1");div.remove();};
+ const existing=$("installBanner");let dismissed=false;try{dismissed=sessionStorage.getItem("dj_install_dismiss")==="1";}catch{}
+ if(!appConfig.installPromptEnabled||dismissed||["exam","practice","admin"].includes(state.screen)||matchMedia("(display-mode: standalone)").matches||navigator.standalone){existing?.remove();return;}
+ if(existing)return;
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+ const div=document.createElement("aside");div.id="installBanner";div.className="install-banner dj-install";
+ div.innerHTML='<div class="dj-install-icon">DJ</div><div><strong>Install Dream Japan</strong><p>'+ (ios?'iPhone Safari: tap Share → Add to Home Screen → Add.':'Add Dream Japan to your home screen for quick access.')+'</p><button class="btn btn-primary" id="installNow">'+(deferredInstall?'Install app':'How to install')+'</button><button class="btn btn-ghost" id="dismissInstall">Later</button></div>';
+ document.body.append(div);$("dismissInstall").onclick=()=>{try{sessionStorage.setItem("dj_install_dismiss","1");}catch{}div.remove();};
+ $("installNow").onclick=async()=>{if(deferredInstall){const prompt=deferredInstall;deferredInstall=null;await prompt.prompt();const choice=await prompt.userChoice;if(choice.outcome==='accepted')div.remove();}else modal("Install Dream Japan",'<p>'+(ios?'Open this link in Safari, tap the Share button, select Add to Home Screen, then Add.':'In Chrome or Edge, open the browser menu and choose Install app / Add to Home Screen. HTTPS is required.')+'</p>');};
 }
 
 function enhancedSettings(){return `<div class="card mt-2"><h3>Payment and install settings</h3><label>eSewa number<input class="input" id="cfgEsewa" value="${esc(appConfig.esewaNumber)}"></label><label>WhatsApp number with country code<input class="input" id="cfgWhatsapp" value="${esc(appConfig.whatsappNumber)}"></label><label>QR path<input class="input" id="cfgQR" value="${esc(appConfig.qrPath)}"></label><label><input type="checkbox" id="cfgInstall" ${appConfig.installPromptEnabled?"checked":""}> Show install suggestion</label><button class="btn btn-primary mt-2" id="saveConfig">Save settings</button></div><div class="card mt-2"><h3>Premium plans</h3><div id="adminPlans">${state.plans.map(p=>`<div class="plan-row"><b>${esc(p.name)}</b><span>NPR ${Number(p.price)} · ${Number(p.days)} days · ${p.active!==false?"Active":"Hidden"}</span><button class="btn btn-sm btn-ghost" data-edit-plan="${esc(p.id)}">Edit</button></div>`).join("")}</div><button id="addPlan" class="btn btn-primary mt-2">Add plan</button></div>`;}
@@ -3591,7 +3783,7 @@ const securityHourKey = now => Math.floor((now+SECURITY_NEPAL_OFFSET_MS)/SECURIT
 const SECURITY_SCREENS = new Set(["exam","practice","review","bookmarks","result"]);
 let securitySession, securityUnsubscribe, securityExpiry, securityAdminPanel;
 const securityActivityRef = uid => doc(db,"securityActivity",uid);
-const securityPolicyRef = () => doc(db,"securitySettings","policy");
+const securityPolicyRef = () => doc(db,"appConfig","experience");
 const securityMs = value => value?.toMillis?.() ?? membershipUntil(value);
 const securityWhen = value => securityMs(value) ? new Date(securityMs(value)).toLocaleString("en-GB",{timeZone:"Asia/Kathmandu"}) : "—";
 function securityEffectiveUntil(profile,activity) {
@@ -3600,10 +3792,10 @@ function securityEffectiveUntil(profile,activity) {
   const longAt = securityMs(activity?.autoLongAt) || 0;
   return Math.max(securityMs(profile?.securityBlockUntil)||0,
     shortAt > reset ? shortAt+SECURITY_HOUR_MS : 0,
-    longAt > reset ? longAt+24*SECURITY_HOUR_MS : 0);
+    longAt > reset ? longAt+24*SECURITY_HOUR_MS : 0, sparkUntil(profile,state.isAdmin?null:securitySession?.spark));
 }
 const securityCurrentUntil = profile => securityEffectiveUntil(profile,state.isAdmin ? null : securitySession?.activity);
-const securityIsBlocked = profile => !!profile && (profile.status === "blocked" || securityCurrentUntil(profile) > Date.now());
+const securityIsBlocked = profile => !!profile && (profile.status === "blocked" || (!state.isAdmin && sparkPermanent(profile)) || securityCurrentUntil(profile) > Date.now());
 const securityStudent = () => Boolean(securitySession && state.user?.uid === securitySession.uid && !state.isAdmin);
 
 function securityCode(uid) {
@@ -3632,7 +3824,8 @@ function securityStart(user) {
   securityUnsubscribe = onSnapshot(doc(db,"users",user.uid), {includeMetadataChanges:true}, snap => {
     if (securitySession !== session || !snap.exists() || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
     const profile = {uid:user.uid,...snap.data()};
-    const changed = securityIsBlocked(profile) !== session.blocked
+    const changed = profile.securityBlockReason !== state.profile?.securityBlockReason
+      || securityIsBlocked(profile) !== session.blocked
       || securityCurrentUntil(profile) !== securityCurrentUntil(state.profile)
       || securityMs(profile.securityResetAt) !== securityMs(state.profile?.securityResetAt);
     if (changed) {
@@ -3657,6 +3850,7 @@ function securityStart(user) {
   session.stopActivity = onSnapshot(securityActivityRef(user.uid),{includeMetadataChanges:true},snap=>{
     if (securitySession !== session || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
     session.activity = snap.data();
+    session.spark=session.activity?.spark;sparkSyncAlerts(user,session);
     securityRefreshAccess(state.profile);
     const at = securityMs(session.activity?.autoWarningAt);
     if (!at || Date.now()-at > 120000 || session.autoWarningAt === at) return;
@@ -3670,6 +3864,7 @@ function securityStart(user) {
     clearTimeout(_toastTimer);
     _toastTimer = setTimeout(()=>$("toast")?.classList.remove("show"),5000);
   },error=>console.warn("Hourly security update",error.code));
+  sparkWatch(user,session);
   securityRefreshAccess(state.profile);
 }
 
@@ -3679,6 +3874,7 @@ function securityStop() {
   clearTimeout(securityExpiry);
   clearTimeout(securitySession?.timer);
   securitySession?.stopActivity?.();
+  securitySession?.stopSpark?.();
   for (const entry of securitySession?.fingerWindows?.values() || []) clearTimeout(entry.timer);
   securitySession = null;
   securityCloseAdmin();
@@ -3717,13 +3913,8 @@ function securityRefreshAccess(profile) {
 }
 
 function securityBlockedHTML() {
-  const until = securityCurrentUntil(state.profile);
-  const message = state.profile?.status === "blocked"
-    ? "Contact the administrator to restore your access."
-    : `Access resumes at ${securityWhen(until)} (Nepal time). Contact the administrator if you need help.`;
-  return `<main class="wrap page-space"><div class="card"><h2>Account restricted</h2>
-    <p class="muted mt-1">${esc(message)}</p>
-    <button class="btn btn-ghost mt-2" id="securityLogout">Logout</button></div></main>`;
+ const until=securityCurrentUntil(state.profile),permanent=state.profile?.status==="blocked"||sparkPermanent(state.profile);
+ return '<main class="wrap page-space"><div class="card"><h2>'+ (permanent?'Account blocked':'Account temporarily restricted')+'</h2><p class="mt-2">'+esc(sparkReason(state.profile) || (permanent?experienceConfig.permanentReason:experienceConfig.temporaryReason))+'</p><p class="muted mt-2">'+(permanent?'Contact the administrator to restore access.':'Unblocks at '+securityWhen(until)+' (Nepal time).')+'</p><h3 class="mt-3">App rules</h3><div class="dj-rules">'+esc(experienceConfig.rules)+'</div><button class="btn btn-ghost mt-2" id="securityLogout">Logout</button></div></main>';
 }
 
 function securityRecord(kind, detail = "", capture) {
@@ -3761,6 +3952,8 @@ function securitySchedule(session, delay) {
 }
 
 function securityHourUpdate(old,policy,delta,hour,timestamp) {
+  return {}; /* Daily/custom restrictions are applied by the trusted backend. */
+  /* Legacy hourly policy retained below for source history. */
   const same = old.hourKey === hour;
   const priorStage = same ? Number(old.hourStage)||0 : 0;
   const hourPoints = (same ? Number(old.hourPoints)||0 : 0)+delta;
@@ -3812,24 +4005,12 @@ function securityFlush(session,force = false) {
   if (counts.logout) stats.logoutAt = updatedAt;
   if (suspicious) Object.assign(stats,{riskAt:updatedAt,riskId:report.id,riskPoints:points,riskSevere:severe});
   session.nextFlush = Date.now()+SECURITY_INTERVAL;
-  const commit = () => {
-    if (!suspicious) {
-      const batch = writeBatch(db);
-      batch.set(report,activity);
-      batch.set(summary,stats,{merge:true});
-      return batch.commit();
-    }
-    return runTransaction(db,async transaction=>{
-      const [old,policy] = await Promise.all([transaction.get(summary),transaction.get(securityPolicyRef())]);
-      const prior = old.data() || {};
-      const hour = securityHourKey(Date.now());
-      const hourly = securityHourUpdate(prior,policy.data() || {},points-2*captureSignals,hour,updatedAt);
-      const priorStage = prior.hourKey === hour ? Number(prior.hourStage)||0 : 0;
-      const autoTier = hourly.hourStage > priorStage ? hourly.hourStage : 0;
-      transaction.set(report,{...activity,autoTier});
-      transaction.set(summary,{...stats,...hourly},{merge:true});
-    });
-  };
+  const commit = () => runTransaction(db,async transaction=>{
+    const [user,policy,old]=await Promise.all([transaction.get(doc(db,'users',session.uid)),transaction.get(securityPolicyRef()),transaction.get(summary)]);
+    const next=sparkUpdate(old.data()?.spark||{},{...activity,id:report.id},{...EXPERIENCE_DEFAULTS,...policy.data()},session.uid,Date.now(),updatedAt,securityMs(user.data()?.securityResetAt)||0);
+    transaction.set(report,{...activity,autoTier:0});
+    transaction.set(summary,{...stats,spark:next},{merge:true});
+  });
   session.inFlight = commit().then(() => {
     session.nextFlush = Date.now()+SECURITY_INTERVAL;
     if (counts.login) {
@@ -4073,9 +4254,8 @@ function securityCaptureContext(method) {
 function securityObserveCapture(method) {
   const contexts = securityCaptureContext(method);
   if (!contexts) return;
-  for (const capture of contexts) {
-    securityRecord("imageSave","Browser-observed capture signal",capture);
-  }
+  const capture = contexts[0];
+  securityRecord("imageSave","Browser-observed capture signal",capture);
 }
 
 function securityPrintScreen(event) {
@@ -4233,7 +4413,7 @@ function securityAdminHTML() {
       <label><input type="checkbox" name="autoBlock"> Auto temporary block</label>
       <button type="submit" class="btn btn-primary btn-sm" disabled>Save automation</button>
     </form>
-    <p class="muted small">Automation is enforced by Firestore when student reports arrive, including when this tab is closed. Points reset at the start of each Nepal clock hour. 3 points: warning. 5 points: 1-hour block. 8 points: 24-hour block. Each recorded three-finger touch adds 1 point.</p>
+    <p class="muted small">Daily capture policy and custom automation: configure in App &amp; rewards. Three-finger swipe / PrintScreen signals are browser observations, not proof of a screenshot. Publish the included Spark Firestore rules for automation.</p>
     <p id="securityStatus" class="muted small" role="status"></p>
   </section>
   <section class="card dj-security mt-2"><h3>Recent security alerts</h3><div id="securityAlerts">Loading alerts…</div></section>
@@ -4285,8 +4465,8 @@ function securityBindAdmin() {
   const reports = collection(db,"securityActivity");
   panel.unsubscribe.push(onSnapshot(securityPolicyRef(),snap => {
     panel.policy = {...SECURITY_POLICY,...snap.data()};
-    form.elements.autoWarn.checked = panel.policy.autoWarn;
-    form.elements.autoBlock.checked = panel.policy.autoBlock;
+    form.elements.autoWarn.checked = panel.policy.captureAutoWarn !== false;
+    form.elements.autoBlock.checked = panel.policy.captureAutoBlock !== false;
     form.querySelector("button").disabled = false;
   },fail));
   const alertsQuery = query(reports,orderBy("riskAt","desc"),limit(25));
@@ -4367,38 +4547,13 @@ function securityBindAdmin() {
     const save = form.querySelector("button");
     save.disabled = true;
     try {
-      await setDoc(securityPolicyRef(),{autoWarn:form.elements.autoWarn.checked,autoBlock:form.elements.autoBlock.checked});
+      await setDoc(securityPolicyRef(),{captureAutoWarn:form.elements.autoWarn.checked,captureAutoBlock:form.elements.autoBlock.checked},{merge:true});
+      experienceConfig.captureAutoWarn=form.elements.autoWarn.checked;experienceConfig.captureAutoBlock=form.elements.autoBlock.checked;
       status.textContent = "Automation settings saved.";
     } catch (error) { fail(error); }
     finally { save.disabled = false; }
   };
-  $("securityAutoBlocks").onclick = async () => {
-    const button = $("securityAutoBlocks");
-    const root = $("securityAutoBlockedList");
-    button.disabled = true;
-    root.textContent = "Loading recent automatic blocks…";
-    try {
-      const now = Date.now();
-      const pages = await Promise.all([["autoShortAt",1],["autoLongAt",24]].map(([key,hours])=>
-        getDocsFromServer(query(reports,where(key,">",new Date(now-hours*SECURITY_HOUR_MS)),orderBy(key,"desc"),limit(15)))));
-      const candidates = new Map(pages.flatMap(page=>page.docs.map(item=>[item.id,item.data()])));
-      const rows = await Promise.all([...candidates].map(async ([uid,activity])=>{
-        const profile = (await getDocFromServer(doc(db,"users",uid))).data();
-        return {uid,profile,until:securityEffectiveUntil({securityResetAt:profile?.securityResetAt},activity)};
-      }));
-      if (securityAdminPanel !== panel || !root.isConnected) return;
-      const active = rows.filter(row=>row.profile && row.until>Date.now()).sort((a,b)=>b.until-a.until);
-      root.innerHTML = active.map(({uid,profile,until})=>
-        `<div class="dj-security-row"><div><b>${esc(profile.name || profile.email || securityCode(uid))}</b>
-        <p class="small muted">Automatic block until ${securityWhen(until)}</p></div>${securityViewButton(uid)}</div>`).join("")
-        || "<p>No recent automatic blocks are active.</p>";
-      securityBindProfiles(root);
-    } catch (error) {
-      if (root.isConnected) root.textContent = "Automatic blocks unavailable: "+error.message;
-    } finally {
-      button.disabled = false;
-    }
-  };
+  $("securityAutoBlocks").onclick = () => sparkAdminBlocks($("securityAutoBlockedList"),$("securityAutoBlocks"));
   panel.refresh = () => Promise.all([totals(),blocked(true)]);
   const refreshButton = $("securityRefresh");
   refreshButton.onclick = async () => {
@@ -4438,9 +4593,11 @@ function securityAction(uid,action,message = "",minutes = 30) {
     });
     if (action === "temporary-block") {
       if (current.status === "blocked") throw new Error("Unblock the permanent restriction first.");
+      patch.securityBlockReason = message || experienceConfig.temporaryReason;
       patch.securityBlockUntil = new Date(Date.now()+minutes*60000);
     }
     if (action === "permanent-block" || action === "unblock") {
+      patch.securityBlockReason = action === "unblock" ? "" : (message || experienceConfig.permanentReason);
       patch.status = action === "unblock" ? "active" : "blocked";
       patch.securityBlockUntil = null;
       if (action === "unblock") patch.securityResetAt = createdAt;
@@ -4615,3 +4772,170 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").cat
 // Refresh expiry notices while the app is open, and when returning to the tab.
 setInterval(updateRenewalNotice, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) updateRenewalNotice(); });
+/* Dream Japan v5 additions. Original official-set exam/payment flows remain in place. */
+const EXPERIENCE_DEFAULTS={rulesVersion:1,rules:"Respect other learners. Do not copy, record, share or sell test questions. Keep your account private. Browser capture signals may lead to a temporary restriction. Contact admin if a restriction is incorrect.",temporaryReason:"Your account is temporarily restricted because the security policy was triggered.",permanentReason:"Your account has been blocked by the administrator. Contact support for details.",captureReason:"Repeated possible screenshot signals were observed. Please follow the app rules.",warningMessage:"Please do not screenshot, copy or share test questions.",referralMessage:"Join Dream Japan using my referral code {code}. After your first verified premium purchase, we each receive NPR 50 reward credit.",captureAutoBlock:true,captureAutoWarn:true,customRules:[]};
+let experienceConfig={...EXPERIENCE_DEFAULTS},experienceSession=null,ttsPlayback=null;
+const experienceCall=(name,data={})=>sparkCall(name,data);
+function cachedExperience(uid){try{const cached=JSON.parse(localStorage.getItem('dj_experience_v5_'+uid)||'null');if(cached?.uid===uid&&Date.now()-cached.savedAt<86400000&&cached.agreement?.version===cached.config?.rulesVersion)return cached;}catch{}return null;}
+function cacheExperience(){const s=experienceSession;if(!s?.agreement||s.agreement.version!==experienceConfig.rulesVersion)return;try{localStorage.setItem('dj_experience_v5_'+s.uid,JSON.stringify({uid:s.uid,savedAt:Date.now(),agreement:s.agreement,config:experienceConfig}));}catch{}}
+function resetExperienceSession(){for(const unsub of experienceSession?.stops||[])unsub();experienceSession=null;state.combinedLeaderboard=[];$("djNotifications")?.remove();$("installBanner")?.remove();}
+function experienceGate(root){
+ if(!state.user||!state.profile||state.isAdmin)return false;
+ if(experienceSession?.uid!==state.user.uid)void loadExperienceSession();
+ const session=experienceSession?.uid===state.user.uid?experienceSession:null;
+ if(!session?.ready){void loadExperienceSession();root.innerHTML='<main class="wrap page-space"><div class="card"><h2>Preparing your account</h2><p>Checking app rules…</p><p class="muted">'+esc(session?.error||'')+'</p><button class="btn btn-primary" id="retryRules">Retry</button><button class="btn btn-ghost" id="rulesLogout">Logout</button></div></main>';$("retryRules").onclick=()=>loadExperienceSession(true);$("rulesLogout").onclick=logout;return true;}
+ if(securityIsBlocked(state.profile))return false;
+ if(session.agreement?.version===experienceConfig.rulesVersion)return false;
+ root.innerHTML='<main class="wrap page-space"><section class="card dj-agreement"><span class="home-kicker">WELCOME TO DREAM JAPAN</span><h2>Please read the app rules</h2><div class="dj-rules">'+esc(experienceConfig.rules)+'</div><label class="dj-check"><input type="checkbox" id="acceptAppRules"> I have read and agree to these rules (version '+experienceConfig.rulesVersion+').</label><button class="btn btn-primary btn-block" id="saveAppAgreement" disabled>Agree and continue</button><button class="btn btn-ghost" id="rulesLogout">Logout</button></section></main>';
+ $("acceptAppRules").onchange=e=>$("saveAppAgreement").disabled=!e.target.checked;$("rulesLogout").onclick=logout;
+ $("saveAppAgreement").onclick=async()=>{const btn=$("saveAppAgreement");btn.disabled=true;try{await setDoc(doc(db,"users",session.uid,"agreements","current"),{version:experienceConfig.rulesVersion,acceptedAt:serverTimestamp()});if(experienceSession!==session)return;session.agreement={version:experienceConfig.rulesVersion};cacheExperience();replaceNavigate("home");}catch(e){toast(e.message,"err");btn.disabled=false;}};return true;
+}
+async function loadExperienceSession(retry=false){
+ const uid=state.user?.uid;if(!uid||!state.profile)return;
+ if(experienceSession?.uid===uid&&!retry)return experienceSession.pending;
+ if(retry)for(const stop of experienceSession?.stops||[])stop();
+ const cached=cachedExperience(uid);if(cached)experienceConfig={...EXPERIENCE_DEFAULTS,...cached.config};
+ const session=experienceSession={uid,ready:!!cached,agreement:cached?.agreement,stops:[],reviews:[],notifications:[],ai:[],referral:null};
+ session.pending=(async()=>{try{
+  const [config,agreement]=await Promise.all([getDoc(doc(db,"appConfig","experience")),getDoc(doc(db,"users",uid,"agreements","current"))]);
+  if(experienceSession!==session)return;
+  experienceConfig={...EXPERIENCE_DEFAULTS,...config.data()};session.agreement=agreement.data();session.ready=true;cacheExperience();
+  // Public settings are small; question banks and optional views load only when opened.
+  void getDocs(query(collection(db,"studentFeedback"),where("status","==","approved"),limit(20))).then(s=>{if(experienceSession!==session)return;session.reviews=s.docs.map(d=>({id:d.id,...d.data()}));mountFeedback();}).catch(e=>console.warn("Feedback",e.code));
+  for(const target of ["all",uid])session.stops.push(onSnapshot(query(collection(db,"appNotifications"),where("targetUid","==",target),where("active","==",true),orderBy("createdAt","desc"),limit(50)),snap=>{if(experienceSession!==session)return;session.notifications=session.notifications.filter(n=>n.targetUid!==target).concat(snap.docs.map(d=>({id:d.id,...d.data()})));mountNotifications();},e=>console.warn("Notifications",e.code)));
+  const noticeTimer=setInterval(mountNotifications,15000);session.stops.push(()=>clearInterval(noticeTimer));
+  if(!state.exam&&!state.practice)render();
+ }catch(e){if(experienceSession!==session)return;session.error=e.message;session.ready=false;if(!state.exam&&!state.practice)render();}})();return session.pending;
+}
+function testHubCard(title,detail,action){return '<button class="home-series-button" '+action+'><span class="home-collection-icon">'+homeIcon("book")+'</span><span class="home-collection-copy"><strong>'+title+'</strong><small>'+detail+'</small></span><span class="home-collection-arrow">'+homeIcon("arrow")+'</span></button>';}
+function renderTestsHub(){return topbarHTML()+'<main class="wrap page-space"><p class="home-kicker">YOUR PRACTICE LIBRARY</p><h2 class="mb-3">Mock tests</h2><div class="home-collections">'+testHubCard('December – January Mock Test','Choose a set','data-series="'+DEC+'"')+testHubCard('October – November Mock Test','Choose a set','data-series="'+OCT+'"')+testHubCard('Past Mock Tests','Previous Google Form sets','data-go="past-sets"')+testHubCard('Random Mock Tests','50 questions · all four sections · imported past sets','id="startRandomMock"')+testHubCard('Section practice','50 random questions in each section','data-go="practice"')+testHubCard('AI Mock Tests','Same exam format · Japanese listening','data-go="ai-tests"')+'</div></main>'+bottomNavHTML('tests');}
+function shuffleQuestions(rows){const a=structuredClone(rows);for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+async function assertExperienceAccess(){await loadExperienceSession();if(!state.isAdmin&&(!experienceSession?.ready||experienceSession.agreement?.version!==experienceConfig.rulesVersion))throw Error('Agree to the app rules first.');await checkFreeAccess();}
+async function mixedQuestionPool(){
+ await assertExperienceAccess();await readCatalog(true);
+ return memoRead('section-pool:'+ALL_SET_IDS.map(idx=>[idx,setMeta(idx).version,visibleSet(idx)].join(':')).join(','),async()=>{const rows=[];
+ // Read sequentially to avoid a burst of bank requests and to preserve rate monitoring.
+ for(const idx of ALL_SET_IDS.filter(visibleSet)){rows.push(...await readSetRows(idx));}
+ const seen=new Set();return buildSets(rows).flatMap(set=>set.sections.flatMap(s=>s.questions)).filter(q=>{const key=[q.section,q.q,q.p,q.au,...q.o].join('|');if(seen.has(key))return false;seen.add(key);return true;});
+ },PUBLIC_CACHE_TTL);
+}
+async function startRandomMock(){return onceJob('random-mock',async()=>{
+ showPreparing('Random mock test','Selecting 50 questions from the past question bank…');try{await assertExperienceAccess();const snap=await getDocFromServer(doc(db,'pastQuestionBanks','current'));const rows=rowList(snap.data()||{});if(!rows.length)throw Error('Admin must import the past-set questions in App & rewards. Google Form links do not provide a question bank.');
+ const all=buildSets(rows.map(r=>({...normalizeRow(r),set:1})))[0];const counts=[12,12,13,13];
+ const sections=all.sections.map((s,i)=>{const unique=[...new Map(s.questions.map(q=>[[q.q,q.p,q.au,...q.o].join('|'),q])).values()];if(unique.length<counts[i])throw Error(s.name+' needs at least '+counts[i]+' different questions in the past bank.');return {...s,questions:shuffleQuestions(unique).slice(0,counts[i]),count:counts[i]};});
+ launchExtraExam({idx:900001,name:'Random Mock Test',duration:60,totalMarks:250,passMarks:200,sections,version:1,source:'past'});
+ }catch(e){toast(e.message,'err');}finally{closeModal();}});}
+function launchExtraExam(set){const sections=structuredClone(set.sections);state.exam={set,setIdx:set.idx-1,sections,attemptId:uuid(),si:0,qi:0,left:set.duration*60,paused:false,answeredCount:0,maxReachable:0,startedAt:Date.now()};acquireExamLock(set.idx-1);saveExamState(state.exam);startTimer();void bumpStreak();closeModal();navigate('exam');}
+async function resumeExtraExam(saved){try{await assertExperienceAccess();const set=saved.snapshot;if(!set?.sections?.length||saved.uid!==state.user.uid)throw Error('This saved exam is unavailable.');if(set.aiId){const meta=await getDocFromServer(doc(db,'appConfig','aiTests'));const current=(meta.data()?.sets||[]).find(x=>x.id===set.aiId);if(!current?.isPublished||current.version!==set.version)throw Error('This AI test changed; start again.');}const sections=set.sections.map((s,si)=>({...s,questions:s.questions.map((q,qi)=>({...q,sel:saved.answers?.[si]?.[qi]??undefined,played:saved.played?.[si]?.[qi]||0,locked:!!saved.locked?.[si]?.[qi]}))}));state.exam={...saved,set,sections,paused:false,left:Math.max(0,set.duration*60-(Date.now()-saved.startedAt)/1000),answeredCount:sections[saved.si||0].questions.filter(q=>q.sel!==undefined).length,maxReachable:saved.maxReachable||0};acquireExamLock(saved.setIdx);startTimer();render();}catch(e){clearExamState();replaceNavigate('tests');toast(e.message,'err');}}
+async function saveExtraResult(result){const ref=doc(db,'users',requireSession(),'extraResults',result.attemptId),old=await getDocFromServer(ref);const {ownerUid,...clean}=JSON.parse(JSON.stringify(result));if(!old.exists())await setDoc(ref,{...clean,savedAt:serverTimestamp(),cloudSaved:true});result.cloudSaved=true;saveResult(result);return result;}
+function renderAIList(){const sets=experienceSession?.ai||[];return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost" data-go="tests">← Tests</button><h2 class="mt-2 mb-2">AI Mock Tests</h2><p class="muted mb-2">Four sections, timed exam, Japanese speech and the same result format.</p>'+(sets.filter(s=>s.isPublished||state.isAdmin).map(s=>'<button class="set-card" data-ai-start="'+esc(s.id)+'"><span class="set-kana">AI</span><span class="set-info"><strong>'+esc(s.name)+'</strong><em>'+s.duration+' min · '+s.totalMarks+' marks</em></span><span class="badge badge-prem">'+(s.isPublished?'Premium':'Draft')+'</span></button>').join('')||'<div class="card">'+(experienceSession?.aiLoaded?'No AI tests published yet.':'Loading AI tests…')+'</div>')+'</main>'+bottomNavHTML('tests');}
+async function loadAIList(){const session=experienceSession;if(!session||session.aiLoading||session.aiLoaded)return;session.aiLoading=true;try{const snap=await getDoc(doc(db,'appConfig','aiTests'));if(experienceSession!==session)return;session.ai=snap.data()?.sets||[];session.aiLoaded=true;if(state.screen==='ai-tests')render();}catch(e){toast(e.message,'err');}finally{session.aiLoading=false;}}
+async function startAIMock(id){return onceJob('ai-start',async()=>{showPreparing('AI mock test','Preparing questions…');try{await assertExperienceAccess();const snap=await getDocFromServer(doc(db,'aiMockTests',id));const bank=snap.data();if(!bank)throw Error('AI set unavailable');const meta=(experienceSession.ai||[]).find(s=>s.id===id);if(!meta||(!state.isAdmin&&!meta.isPublished)||bank.version!==meta.version)throw Error('Set changed; reopen AI tests.');const set=buildSets(bank.rows.map(r=>({...normalizeRow(r),set:1})))[0];if(set.sections.some(s=>!s.questions.length))throw Error('Each of the four sections needs questions.');launchExtraExam({...set,...meta,aiId:id,sections:set.sections});}catch(e){toast(e.message,'err');}finally{closeModal();}});}
+function speakJapanese(q,unlimited){
+ if(!('speechSynthesis' in window))return toast('Speech unavailable. Ask admin for recorded audio.','err');
+ stopJapaneseSpeech();const speech=new SpeechSynthesisUtterance(q.au.slice(4));speech.lang='ja-JP';speech.rate=.85;
+ const voices=speechSynthesis.getVoices().filter(v=>/^ja(?:-|_)/i.test(v.lang));speech.voice=voices.find(v=>v.localService)||voices[0]||null;
+ const token=ttsPlayback={speech,q,counted:false};const btn=$('playBtn');if(btn){btn.textContent='Preparing…';btn.disabled=true;}
+ const restore=()=>{if(ttsPlayback!==token)return;clearTimeout(token.timer);ttsPlayback=null;if($('playBtn')){$('playBtn').disabled=false;$('playBtn').textContent='Play';}if($('audioLeft'))$('audioLeft').textContent=unlimited?'Unlimited practice':Math.max(0,MAX_PLAYS-(q.played||0))+' plays left';};
+ speech.onstart=()=>{if(ttsPlayback!==token)return;clearTimeout(token.timer);q.played=(q.played||0)+1;token.counted=true;if(state.exam)saveExamState(state.exam);if($('playBtn')){$('playBtn').textContent='Playing…';$('playBtn').disabled=false;}};
+ speech.onend=restore;speech.onerror=e=>{restore();if(!['canceled','interrupted'].includes(e.error))toast('Speech failed. Tap Play to retry; check Japanese voice availability.','err');};
+ token.timer=setTimeout(()=>{if(ttsPlayback===token&&!token.counted){speechSynthesis.cancel();restore();toast('Speech did not start. Tap Play again or enable a Japanese voice.','warn');}},10000);
+ speechSynthesis.cancel();speechSynthesis.resume();speechSynthesis.speak(speech);
+}
+function stopJapaneseSpeech(){if(ttsPlayback){clearTimeout(ttsPlayback.timer);ttsPlayback=null;if('speechSynthesis' in window)speechSynthesis.cancel();}}
+if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.addEventListener('voiceschanged',()=>speechSynthesis.getVoices());}
+function mountFeedback(){if(!state.user||state.screen!=='home')return;const main=document.querySelector('.home-main');if(!main)return;let host=$('djFeedback');if(!host){host=document.createElement('section');host.id='djFeedback';main.append(host);}host.innerHTML='<div class="home-section-title"><h3>Student experiences</h3></div><div class="dj-feedback-grid">'+((experienceSession?.reviews||[]).map(r=>'<article class="card"><p class="dj-stars">'+'★'.repeat(r.rating)+'</p><p>'+esc(r.text)+'</p><strong>'+esc(r.name)+'</strong><small>Admin verified · Passed student</small></article>').join('')||'<p class="muted">Verified student experiences will appear here.</p>')+'</div>';}
+function mountNotifications(){const session=experienceSession;if(!session||!state.user)return;let host=$('djNotifications');if(!host){host=document.createElement('aside');host.id='djNotifications';host.className='dj-notifications';host.setAttribute('aria-live','polite');document.body.append(host);}host.hidden=['exam','practice'].includes(state.screen);const now=Date.now();const rows=session.notifications.filter(n=>n.active!==false&&(!n.expiresAt||securityMs(n.expiresAt)>now)&&(!n.startsAt||securityMs(n.startsAt)<=now)).sort((a,b)=>securityMs(b.createdAt)-securityMs(a.createdAt)).filter(n=>{try{return !localStorage.getItem('dj_notice_'+session.uid+'_'+n.id);}catch{return true;}}).slice(0,3);host.innerHTML=rows.map(n=>'<div class="card dj-notice"><strong>'+esc(n.title)+'</strong><p>'+esc(n.message)+'</p>'+(n.closeable!==false?'<button type="button" aria-label="Dismiss notification" data-dismiss-notice="'+esc(n.id)+'">×</button>':'')+'</div>').join('');host.querySelectorAll('[data-dismiss-notice]').forEach(b=>b.onclick=()=>{try{localStorage.setItem('dj_notice_'+session.uid+'_'+b.dataset.dismissNotice,'1');}catch{}b.closest('.dj-notice').remove();});}
+function profileExperienceHTML(){return '<section class="card mt-2"><h3>Refer a friend</h3><p id="referralStatus" class="muted">Loading your referral…</p><div id="referralActions"></div></section><section class="card mt-2"><h3>Share your success</h3><p class="muted">Write your passed-exam experience. Admin verification is required before it appears on Home.</p><label>Rating<select id="feedbackRating" class="input"><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select></label><label>Your experience<textarea id="feedbackText" class="input" maxlength="2000" rows="4"></textarea></label><label><input type="checkbox" id="feedbackPassed"> I passed my exam and consent to publishing this review.</label><button class="btn btn-primary mt-2" id="submitFeedback">Submit for verification</button></section><section class="card mt-2"><h3>AI / Random results</h3><div id="extraResultHistory">Loading…</div></section>';}
+async function mountProfileExperience(){const session=experienceSession;if(!session||$('djProfileExperience'))return;const profile=document.querySelector('.profile-actions');if(!profile)return;const host=document.createElement('div');host.id='djProfileExperience';host.innerHTML=profileExperienceHTML();profile.before(host);
+ $('submitFeedback').onclick=async()=>{const text=$('feedbackText').value.trim();if(text.length<10||!$('feedbackPassed').checked)return toast('Write at least 10 characters and confirm you passed.','warn');const b=$('submitFeedback');b.disabled=true;try{await setDoc(doc(db,'studentFeedback',session.uid),{uid:session.uid,name:String(state.profile.name||'Student').slice(0,80),text,rating:Number($('feedbackRating').value),passed:true,status:'pending',updatedAt:serverTimestamp()});toast('Submitted. Waiting for admin verification.','ok');}catch(e){toast(e.message,'err');}finally{b.disabled=false;}};
+ try{const [referral,history]=await Promise.all([experienceCall('ensureReferral'),getDocs(query(collection(db,'users',session.uid,'extraResults'),orderBy('savedAt','desc'),limit(10)))]);if(experienceSession!==session||!$('referralStatus'))return;session.referral=referral;drawReferral();$('extraResultHistory').innerHTML=history.docs.map(d=>'<button class="btn btn-ghost btn-block" data-extra-result="'+d.id+'">'+esc(d.data().setName)+' · '+d.data().percentage+'%</button>').join('')||'<p class="muted">No attempts yet.</p>';host.querySelectorAll('[data-extra-result]').forEach(b=>b.onclick=()=>{const row=history.docs.find(d=>d.id===b.dataset.extraResult).data();saveResult(row);navigate('result');});}catch(e){if($('referralStatus'))$('referralStatus').textContent='Could not load referral: '+e.message;if($('extraResultHistory'))$('extraResultHistory').textContent='Reconnect and reopen Profile to retry.';}
+}
+function drawReferral(){const r=experienceSession.referral;$('referralStatus').textContent='Your code: '+r.code+' · Reward credit: NPR '+(r.balance||0)+(r.locked?' · Referral code locked after first premium purchase.':'');$('referralActions').innerHTML='<button class="btn btn-primary" id="shareReferral">Share code</button>'+(r.locked?'<p class="muted mt-2">Applied code: '+esc(r.appliedCode||'None')+'</p>':'<label class="mt-2">Friend’s code<input class="input" id="friendCode" value="'+esc(r.appliedCode||'')+'" maxlength="32"></label><button class="btn btn-ghost" id="saveReferral">Save before premium purchase</button>');$('shareReferral').onclick=async()=>{const text=experienceConfig.referralMessage.replaceAll('{code}',r.code)+'\n'+location.href.split('#')[0];if(navigator.share){try{await navigator.share({title:'Dream Japan',text});}catch(e){if(e.name!=='AbortError')await copyText(text);}}else await copyText(text);};if($('saveReferral'))$('saveReferral').onclick=async()=>{try{await experienceCall('applyReferral',{code:$('friendCode').value.trim().toUpperCase()});experienceSession.referral=await experienceCall('ensureReferral');drawReferral();toast('Referral saved','ok');}catch(e){toast(e.message,'err');}};}
+function experienceAfterRender(){
+ document.querySelectorAll('input[type="password"]').forEach(input=>{if(input.nextElementSibling?.dataset.passwordToggle)return;const b=document.createElement('button');b.type='button';b.className='dj-password-toggle';b.dataset.passwordToggle='1';b.textContent='Show password';b.setAttribute('aria-controls',input.id);b.setAttribute('aria-pressed','false');input.after(b);b.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';b.textContent=show?'Hide password':'Show password';b.setAttribute('aria-pressed',String(show));};});
+ document.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>navigate('sets',{group:b.dataset.series}));if($('startRandomMock'))$('startRandomMock').onclick=startRandomMock;
+ if(state.user&&state.profile)void loadExperienceSession();if(state.screen==='ai-tests')void loadAIList();
+ document.querySelectorAll('[data-ai-start]').forEach(b=>b.onclick=()=>{const id=b.dataset.aiStart;modal('AI Mock Test','<p>The same timed exam rules apply. Japanese listening uses the available device voice. Keep your sound on.</p><label><input type="checkbox" id="agreeAI"> I agree to the app rules.</label>',[{label:'Cancel',cls:'btn-ghost'},{label:'Start exam',keepOpen:true,onClick:()=>{if(!$('agreeAI').checked)return toast('Agree to the rules first','warn');void startAIMock(id);}}]);});
+ mountFeedback();mountNotifications();if(state.screen==='profile')void mountProfileExperience();
+ if(state.screen==='home'){const main=document.querySelector('.home-tools-grid');if(main&&!$('allTestsHub')){const b=document.createElement('button');b.id='allTestsHub';b.className='home-tool';b.innerHTML='<span class="home-tool-icon">'+homeIcon('layers')+'</span><span class="home-tool-copy"><strong>All test modes</strong><span>Random · sections · AI</span></span>';b.onclick=()=>navigate('tests');main.append(b);}}
+}
+function renderExperienceAdmin(){return '<div class="card"><h3>App rules, security & referral message</h3><p class="muted">Rules version changes require students to agree again. Capture signals are approximate. Spark plan: rewards are applied in the admin payment transaction; automation uses Firestore rules.</p><form id="experienceForm">'+[['rules','App rules (plain text)'],['temporaryReason','Default temporary block reason'],['permanentReason','Default permanent block reason'],['captureReason','Capture block reason'],['warningMessage','Capture warning'],['referralMessage','Referral share message — use {code}']].map(([k,label])=>'<label>'+label+'<textarea class="input" name="'+k+'" maxlength="8000" rows="3">'+esc(experienceConfig[k])+'</textarea></label>').join('')+'<label>Rules version<input class="input" name="rulesVersion" type="number" min="1" value="'+experienceConfig.rulesVersion+'"></label><label><input type="checkbox" name="captureAutoBlock" '+(experienceConfig.captureAutoBlock?'checked':'')+'> Daily possible-capture blocks: 3 → 1h, 5 → 12h, 7 → 24h</label><label><input type="checkbox" name="captureAutoWarn" '+(experienceConfig.captureAutoWarn?'checked':'')+'> Automatic capture warnings</label><label>Custom daily automation rules (JSON)<textarea class="input" name="customRules" rows="7">'+esc(JSON.stringify(experienceConfig.customRules,null,2))+'</textarea></label><p class="muted small">Example: [{"id":"copy-limit","event":"copy","threshold":5,"action":"temporary","minutes":60,"message":"Repeated copying","targetUid":"all","enabled":true}]. Events: copy, shortcut, rapid, menu, imageSave, audioSave, paste, capture, login. Actions: warning, temporary, permanent. Daily counters use Nepal time.</p><button class="btn btn-primary">Save settings</button></form></div><section class="card mt-2"><h3>Send notification</h3><form id="notificationForm"><label>Target UID (all for everyone)<input class="input" name="targetUid" value="all" required></label><label>Title<input class="input" name="title" maxlength="120" required></label><label>Message<textarea class="input" name="message" maxlength="4000" required></textarea></label><label>Start time (optional, local time)<input class="input" name="startsAt" type="datetime-local"></label><label>Expiry (optional, local time)<input class="input" name="expiresAt" type="datetime-local"></label><label><input type="checkbox" name="closeable" checked> Student can close</label><button class="btn btn-primary">Send / schedule</button></form><div id="adminNotices" class="mt-2"></div></section><section class="card mt-2"><h3>Verify student reviews</h3><div id="feedbackQueue">Loading…</div></section><section class="card mt-2"><h3>AI mock test editor</h3><p>JSON: {"id":"ai_1","idx":1001,"name":"AI Set 1","duration":60,"totalMarks":250,"passMarks":200,"isPublished":true,"rows":[...]}. Every row uses the existing question-bank format (set, section, question, passage, image, audio, answer, A, B, C, D). Use audio: "tts:日本語". All four sections required. Reading passages support sanitized HTML. Keep the numeric idx unique and unchanged.</p><textarea class="input" id="aiBankJSON" rows="9" placeholder="Paste AI test JSON"></textarea><button class="btn btn-primary mt-2" id="saveAIBank">Save AI set</button><div id="aiAdminSets" class="mt-2"></div></section><section class="card mt-2"><h3>Past-question bank for random tests</h3><p>Import a JSON array in the existing question-row format. Google Form links alone cannot supply their questions. At least 12 sv, 12 ce, 13 lc and 13 rc different questions are required.</p><textarea class="input" id="pastBankJSON" rows="6"></textarea><button class="btn btn-primary mt-2" id="savePastBank">Save past bank</button></section><section class="card mt-2"><h3>Spark plan & existing premium accounts</h3><p>Sync existing combined rankings and lock referral changes for existing premium buyers. New results update combined rankings in the same transaction.</p><button class="btn btn-primary" id="rebuildCombined">Sync next page</button><p id="rebuildStatus" role="status"></p></section>';}
+function validateImportRows(rows){if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Provide 1–500 question rows.');const clean=rows.map(normalizeRow);if(clean.some(r=>!SECTIONS.some(s=>s.key===r.section)||!r.question||!['A','B','C','D'].includes(r.answer)||!r[r.answer]||!r.A||!r.B))throw Error('Every row needs a valid section, question, A/B choices and matching answer.');return clean;}
+function bindExperienceAdmin(){
+ const guard=fn=>async e=>{e?.preventDefault();const button=e?.submitter||e?.currentTarget;if(button?.tagName==='BUTTON')button.disabled=true;try{await fn(e);}catch(error){toast(error.message,'err');}finally{if(button?.tagName==='BUTTON')button.disabled=false;}};
+ $('experienceForm').onsubmit=guard(async e=>{const f=e.target;const next={...experienceConfig};for(const k of ['rules','temporaryReason','permanentReason','captureReason','warningMessage','referralMessage']){next[k]=f.elements[k].value.trim();if(!next[k])throw Error('Fill all policy messages.');}next.rulesVersion=Number(f.rulesVersion.value);if(!Number.isSafeInteger(next.rulesVersion)||next.rulesVersion<experienceConfig.rulesVersion)throw Error('Rules version must be a whole number and cannot decrease.');next.captureAutoBlock=f.captureAutoBlock.checked;next.captureAutoWarn=f.captureAutoWarn.checked;next.customRules=JSON.parse(f.customRules.value);if(!Array.isArray(next.customRules)||next.customRules.length>5)throw Error('Use up to 5 automation rules.');const ids=new Set();for(const r of next.customRules){if(!r.id||ids.has(r.id)||!['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'].includes(r.event)||!['warning','temporary','permanent'].includes(r.action)||!Number.isInteger(r.threshold)||r.threshold<1||r.threshold>1000||!r.message||!r.targetUid||r.targetUid.includes('/')||r.action==='temporary'&&(!Number.isInteger(r.minutes)||r.minutes<1||r.minutes>525600))throw Error('Invalid custom rule: '+(r.id||'missing id'));ids.add(r.id);}await setDoc(doc(db,'appConfig','experience'),next);experienceConfig=next;toast('Saved','ok');});
+ $('notificationForm').onsubmit=guard(async e=>{const f=e.target;const targetUid=f.targetUid.value.trim();if(!targetUid||targetUid.includes('/'))throw Error('Enter all or a student UID.');const data={targetUid,title:f.elements.title.value.trim(),message:f.elements.message.value.trim(),closeable:f.closeable.checked,active:true,createdAt:serverTimestamp(),startsAt:f.startsAt.value?new Date(f.startsAt.value):null,expiresAt:f.expiresAt.value?new Date(f.expiresAt.value):null};if(data.startsAt&&data.expiresAt&&data.expiresAt<=data.startsAt)throw Error('Expiry must be after start.');await addDoc(collection(db,'appNotifications'),data);toast('Notification saved','ok');void loadAdminNotices();});
+ $('saveAIBank').onclick=guard(async()=>{const data=JSON.parse($('aiBankJSON').value);if(!/^ai_[a-zA-Z0-9_-]{1,60}$/.test(data.id)||!Number.isInteger(data.idx)||data.idx<1001||data.idx>899999||!data.name||data.name.length>100||!Number.isInteger(data.duration)||data.duration<1||data.duration>180||!Number.isInteger(data.totalMarks)||data.totalMarks<1||data.totalMarks>1000||!Number.isInteger(data.passMarks)||data.passMarks<0||data.passMarks>data.totalMarks)throw Error('Invalid AI set metadata.');const rows=validateImportRows(data.rows);if(SECTIONS.some(s=>!rows.some(r=>r.section===s.key)))throw Error('Include all four sections.');await runTransaction(db,async tx=>{const ref=doc(db,'appConfig','aiTests'),old=await tx.get(ref),sets=old.data()?.sets||[];const prev=sets.find(s=>s.id===data.id);if(prev&&prev.idx!==data.idx||sets.some(s=>s.id!==data.id&&s.idx===data.idx))throw Error('AI numeric idx must be unique and cannot change.');const meta={id:data.id,idx:data.idx,name:data.name,duration:data.duration,totalMarks:data.totalMarks,passMarks:data.passMarks,isPublished:data.isPublished===true,version:(prev?.version||0)+1};tx.set(doc(db,'aiMockTests',data.id),{rows,version:meta.version,published:meta.isPublished});tx.set(ref,{sets:[...sets.filter(s=>s.id!==data.id),meta]});});if(experienceSession){experienceSession.aiLoaded=false;await loadAIList();}toast('AI test saved','ok');void loadAdminAI();});
+ $('savePastBank').onclick=guard(async()=>{const rows=validateImportRows(JSON.parse($('pastBankJSON').value));await setDoc(doc(db,'pastQuestionBanks','current'),{rows,updatedAt:serverTimestamp()});toast('Past bank saved','ok');});
+ $('rebuildCombined').onclick=guard(async()=>{const r=await experienceCall('rebuildCombined',{after:state._rebuildAfter||null});state._rebuildAfter=r.next||null;$('rebuildStatus').textContent=r.count+' accounts processed. '+(r.next?'Click again for the next page.':'All accounts processed.');});
+ void loadReviewQueue();void loadAdminAI();void loadAdminNotices();
+}
+async function loadAdminNotices(){try{const snap=await getDocs(query(collection(db,'appNotifications'),orderBy('createdAt','desc'),limit(30)));if(!$('adminNotices'))return;$('adminNotices').innerHTML=snap.docs.map(d=>'<div class="plan-row"><b>'+esc(d.data().title)+'</b><span>'+esc(d.data().targetUid)+' · '+(d.data().active?'Active':'Disabled')+'</span><button data-disable-notice="'+d.id+'" class="btn btn-ghost">Disable</button></div>').join('');document.querySelectorAll('[data-disable-notice]').forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,'appNotifications',b.dataset.disableNotice),{active:false});await loadAdminNotices();}catch(e){toast(e.message,'err');}});}catch(e){toast(e.message,'err');}}
+async function loadAdminAI(){try{const snap=await getDoc(doc(db,'appConfig','aiTests'));if(!$('aiAdminSets'))return;const sets=snap.data()?.sets||[];$('aiAdminSets').innerHTML=sets.map(s=>'<button class="btn btn-ghost btn-block" data-edit-ai="'+esc(s.id)+'">Edit '+esc(s.name)+' · '+(s.isPublished?'Published':'Draft')+'</button>').join('');document.querySelectorAll('[data-edit-ai]').forEach(b=>b.onclick=async()=>{try{const bank=await getDoc(doc(db,'aiMockTests',b.dataset.editAi));$('aiBankJSON').value=JSON.stringify({...sets.find(s=>s.id===b.dataset.editAi),rows:bank.data().rows},null,2);}catch(e){toast(e.message,'err');}});}catch(e){toast(e.message,'err');}}
+async function loadReviewQueue(){try{const snap=await getDocs(query(collection(db,'studentFeedback'),where('status','==','pending'),limit(30)));if(!$('feedbackQueue'))return;$('feedbackQueue').innerHTML=snap.docs.map(d=>'<article class="card mt-2"><b>'+esc(d.data().name)+'</b><p>'+esc(d.data().text)+'</p><p class="muted">UID: '+esc(d.id)+'</p><button class="btn btn-primary" data-feedback-id="'+d.id+'" data-feedback-status="approved">Verify passed student & publish</button> <button class="btn btn-ghost" data-feedback-id="'+d.id+'" data-feedback-status="rejected">Reject</button></article>').join('')||'<p>No pending reviews.</p>';document.querySelectorAll('[data-feedback-id]').forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,'studentFeedback',b.dataset.feedbackId),{status:b.dataset.feedbackStatus,verifiedBy:state.user.uid,verifiedAt:serverTimestamp()});await loadReviewQueue();}catch(e){toast(e.message,'err');}});}catch(e){toast(e.message,'err');}}
+
+/* Spark plan: no Cloud Functions, service-account key or paid backend. */
+const sparkDay=now=>Math.floor((now+20700000)/86400000);
+const sparkTier=n=>n>=7?3:n>=5?2:n>=3?1:0;
+const sparkHours=t=>[0,1,12,24][t]||0;
+const SPARK_EVENTS=['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'];
+function sparkCustomRules(policy){return (Array.isArray(policy.customRules)?policy.customRules:[]).slice(0,5);}
+function sparkUpdate(old,event,policy,uid,now,timestamp,reset=0){
+ const dayKey=sparkDay(now),same=old.dayKey===dayKey&&securityMs(old.updatedAt)>reset,counts={};
+ for(const key of SPARK_EVENTS)counts[key]=(same?Number(old.counts?.[key])||0:0)+(key==='capture'?event.captureSignals||0:event.counts[key]||0);
+ const prior=same?old.captureStage||0:0,tier=sparkTier(counts.capture),block=policy.captureAutoBlock!==false&&event.captureSignals>0&&tier>prior,warn=policy.captureAutoWarn!==false&&event.captureSignals>0;
+ const next={dayKey,counts,captureStage:block?tier:prior,lastEvent:event.id,updatedAt:timestamp,cap1At:old.cap1At||null,cap2At:old.cap2At||null,cap3At:old.cap3At||null,captureReason:old.captureReason||'',warningAt:warn?timestamp:old.warningAt||null,warningMessage:warn?(policy.warningMessage||EXPERIENCE_DEFAULTS.warningMessage):old.warningMessage||'',custom:{}};
+ if(block){next['cap'+tier+'At']=timestamp;next.captureReason=policy.captureReason||EXPERIENCE_DEFAULTS.captureReason;}
+ const rules=sparkCustomRules(policy);
+ for(let i=0;i<5;i++){
+  const r=rules[i],prev=old.custom?.['r'+i]||{};let decision=prev;
+  const eligible=r&&r.enabled!==false&&(r.targetUid==='all'||r.targetUid===uid)&&SPARK_EVENTS.includes(r.event)&&counts[r.event]>=r.threshold&&['warning','temporary','permanent'].includes(r.action);
+  if(eligible&&(prev.id!==r.id||prev.dayKey!==dayKey||securityMs(prev.at)<=reset))decision={id:r.id,dayKey,action:r.action,minutes:r.action==='temporary'?r.minutes:0,message:r.message,at:timestamp};
+  // Keep an older stronger restriction if a policy slot was changed. Admin
+  // Unblock/Reset remains the explicit way to clear an existing restriction.
+  if(decision!==prev&&securityMs(prev.at)>reset&&(prev.action==='permanent'||prev.action==='temporary'&&securityMs(prev.at)+prev.minutes*60000>now+(decision.action==='temporary'?decision.minutes*60000:0)))decision=prev;
+  next.custom['r'+i]=decision;
+ }
+ return next;
+}
+function sparkDecisions(profile,activity){const reset=securityMs(profile?.securityResetAt)||0,rows=[];if(!activity)return rows;for(let tier=1;tier<=3;tier++){const at=securityMs(activity['cap'+tier+'At']);if(at>reset)rows.push({action:'temporary',until:at+sparkHours(tier)*3600000,at,message:activity.captureReason||experienceConfig.captureReason});}for(const r of Object.values(activity.custom||{})){const at=securityMs(r.at);if(at>reset)rows.push({...r,at,until:r.action==='temporary'?at+r.minutes*60000:0});}return rows;}
+function sparkUntil(profile,activity=securitySession?.spark){return Math.max(0,...sparkDecisions(profile,activity).filter(r=>r.action==='temporary').map(r=>r.until));}
+function sparkPermanent(profile,activity=securitySession?.spark){return sparkDecisions(profile,activity).some(r=>r.action==='permanent');}
+function sparkReason(profile){const decisions=sparkDecisions(profile,securitySession?.spark);const permanent=decisions.find(r=>r.action==='permanent');if(permanent)return permanent.message;const strongest=decisions.filter(r=>r.action==='temporary').sort((a,b)=>b.until-a.until)[0];return strongest&&strongest.until>(securityMs(profile?.securityBlockUntil)||0)?strongest.message:profile?.securityBlockReason;}
+function sparkWatch(user,session){
+ session.spark=session.activity?.spark;sparkSyncAlerts(user,session);
+}
+function sparkSyncAlerts(user,session){
+  const a=session.spark;if(!a)return;const notices=[];
+  if(a.warningAt)notices.push({id:'spark-capture-'+securityMs(a.warningAt),targetUid:user.uid,title:'Security warning',message:a.warningMessage,createdAt:a.warningAt,active:true,closeable:true});
+  for(const [key,r]of Object.entries(a.custom||{}))if(r.action==='warning')notices.push({id:'spark-'+key+'-'+securityMs(r.at),targetUid:user.uid,title:'Security warning',message:r.message,createdAt:r.at,active:true,closeable:true});
+  if(experienceSession?.uid===user.uid){experienceSession.notifications=experienceSession.notifications.filter(n=>!n.id.startsWith('spark-')).concat(notices);mountNotifications();}
+}
+async function sparkEnsureReferral(){
+ const uid=requireSession(),ref=doc(db,'referralAccounts',uid),code=securityCode(uid),registry=doc(db,'referralCodes',code);
+ return runTransaction(db,async tx=>{const [user,account,existingCode]=await Promise.all([tx.get(doc(db,'users',uid)),tx.get(ref),tx.get(registry)]);const u=user.data(),a=account.data();if(!u||securityIsBlocked(u))throw Error('Account unavailable');if(existingCode.exists()&&existingCode.data().uid!==uid)throw Error('Referral code collision. Contact admin.');const locked=!!(a?.firstPremiumAt||u.premium||u.premiumEverActivated);if(!a){tx.set(ref,{code,balance:0,appliedCode:'',referredBy:'',appliedAt:null,locked,firstPremiumAt:locked?serverTimestamp():null,createdAt:serverTimestamp()});if(!existingCode.exists())tx.set(registry,{uid,createdAt:serverTimestamp()});}return {code:a?.code||code,balance:a?.balance||0,appliedCode:a?.appliedCode||'',locked};});
+}
+async function sparkApplyReferral(data){
+ const uid=requireSession(),code=String(data.code||'').trim().toUpperCase();if(!/^DJ-[0-9]{12}$/.test(code))throw Error('Enter a valid Dream Japan referral code.');
+ return runTransaction(db,async tx=>{const ref=doc(db,'referralAccounts',uid);const [user,account,registry]=await Promise.all([tx.get(doc(db,'users',uid)),tx.get(ref),tx.get(doc(db,'referralCodes',code))]);if(!account.exists())throw Error('Open Profile to generate your referral code first.');if(user.data()?.premium||user.data()?.premiumEverActivated||account.data().firstPremiumAt)throw Error('Referral is locked after your first premium activation.');if(!registry.exists())throw Error('Code not found.');if(registry.data().uid===uid)throw Error('You cannot refer yourself.');tx.update(ref,{appliedCode:code,referredBy:registry.data().uid,appliedAt:serverTimestamp()});return {ok:true};});
+}
+async function sparkPrepareMembershipReferral(tx,uid,user,action){
+ if(!['approve','grant','migration'].includes(action)&&!user.premium&&!user.premiumEverActivated)return null;
+ const ref=doc(db,'referralAccounts',uid),code=securityCode(uid),registry=doc(db,'referralCodes',code),ledger=doc(db,'referralRewards',uid);
+ const [account,reg,receipt]=await Promise.all([tx.get(ref),tx.get(registry),tx.get(ledger)]),a=account.data()||{};
+ if(reg.exists()&&reg.data().uid!==uid)throw Error('Referral code collision; contact support.');
+ let inviterRef=null,inviter=null,inviterUser=null;
+ if(a.referredBy&&a.referredBy!==uid){inviterRef=doc(db,'referralAccounts',a.referredBy);[inviter,inviterUser]=await Promise.all([tx.get(inviterRef),tx.get(doc(db,'users',a.referredBy))]);}
+ const reward=action==='approve'&&!user.premium&&!user.premiumEverActivated&&!a.firstPremiumAt&&!receipt.exists()&&!!a.appliedAt&&!!a.appliedCode&&inviter?.exists()&&inviterUser?.exists();
+ return ()=>{const timestamp=serverTimestamp();tx.set(ref,{...a,code:a.code||code,balance:(a.balance||0)+(reward?50:0),appliedCode:a.appliedCode||'',referredBy:a.referredBy||'',appliedAt:a.appliedAt||null,firstPremiumAt:a.firstPremiumAt||timestamp,locked:true,createdAt:a.createdAt||timestamp});if(!reg.exists())tx.set(registry,{uid,createdAt:timestamp});if(reward){tx.update(inviterRef,{balance:increment(50)});tx.set(ledger,{uid,referredBy:a.referredBy,code:a.appliedCode,amountEach:50,status:'credited',createdAt:timestamp});for(const target of [uid,a.referredBy])tx.set(doc(db,'appNotifications','reward_'+uid+'_'+target),{targetUid:target,title:'Referral reward received',message:'NPR 50 reward credit has been added to your profile.',active:true,closeable:true,createdAt:timestamp});}};
+}
+async function sparkInitializeExisting(data={}){if(!state.isAdmin)throw Error('Verified admin required');const constraints=[orderBy(documentId()),limit(40)];if(data.after)constraints.push(startAfter(data.after));const snap=await getDocs(query(collection(db,'users'),...constraints));for(const user of snap.docs){await runTransaction(db,async tx=>{const fresh=await tx.get(doc(db,'users',user.id));if(!fresh.exists())return;const ranking=await sparkReadCombined(tx,user.id),hadPremium=!!(fresh.data().premium||fresh.data().premiumEverActivated);const write=hadPremium?await sparkPrepareMembershipReferral(tx,user.id,fresh.data(),'migration'):null;write?.();if(fresh.data().email!==ADMIN_EMAIL)sparkWriteCombined(tx,user.id,ranking);if(hadPremium)tx.update(doc(db,'users',user.id),{premiumEverActivated:true});});}return {count:snap.size,next:snap.size===40?snap.docs.at(-1).id:null};}
+async function sparkCall(name,data={}){if(name==='ensureReferral')return sparkEnsureReferral();if(name==='applyReferral')return sparkApplyReferral(data);if(name==='rebuildCombined')return sparkInitializeExisting(data);throw Error('Unknown Spark action');}
+function sparkCombineGroups(groups){const users=new Map();for(const rows of groups)for(const r of rows){const count=Number(r.setCount)||0;if(!count)continue;const current=users.get(r.uid)||{uid:r.uid,name:r.name,setCount:0,points:0,totalTimeUsed:0};current.setCount+=count;current.points+=Math.round(Number(r.averagePercentage)*count);current.totalTimeUsed+=Number(r.totalTimeUsed)||0;users.set(r.uid,current);}return [...users.values()].map(r=>({...r,averagePercentage:Math.round(r.points/r.setCount*100)/100})).sort((a,b)=>b.averagePercentage-a.averagePercentage||b.setCount-a.setCount||a.totalTimeUsed-b.totalTimeUsed||a.uid.localeCompare(b.uid)).slice(0,20);}
+function sparkWriteCombined(tx,uid,row){if(!row)return;tx.set(doc(db,'leaderboardCombined',uid),{name:row.name,averagePercentage:row.averagePercentage,setCount:row.setCount,totalTimeUsed:row.totalTimeUsed,updatedAt:serverTimestamp()});}
+async function sparkReadCombined(tx,uid){const [a,b]=await Promise.all([tx.get(doc(db,'leaderboard',uid)),tx.get(doc(db,'leaderboardDecJan',uid))]);return sparkCombineGroups([a.exists()?[{uid,...a.data()}]:[],b.exists()?[{uid,...b.data()}]:[]])[0];}
+async function sparkLoadLeaderboard(){return memoRead('spark-combined-ranking',async()=>{const page=await getDocs(query(collection(db,'leaderboardCombined'),orderBy('averagePercentage','desc'),orderBy('setCount','desc'),orderBy('totalTimeUsed','asc'),limit(20)));return page.docs.map(d=>({uid:d.id,...d.data()}));},300000);}
+async function sparkAdminBlocks(root,button){button.disabled=true;root.textContent='Checking the 50 most recently updated automatic-security profiles…';try{const page=await getDocs(query(collection(db,'securityActivity'),orderBy('updatedAt','desc'),limit(50)));const rows=await Promise.all(page.docs.map(async d=>{const profile=(await getDoc(doc(db,'users',d.id))).data();return {uid:d.id,profile,until:sparkUntil(profile,d.data().spark),permanent:sparkPermanent(profile,d.data().spark)};}));if(!root.isConnected)return;root.innerHTML=rows.filter(r=>r.profile&&(r.permanent||r.until>Date.now())).map(r=>'<div class="dj-security-row"><div><b>'+esc(r.profile.name||r.uid)+'</b><p class="small">'+(r.permanent?'Automatic permanent restriction':'Unblocks '+securityWhen(r.until))+'</p></div>'+securityViewButton(r.uid)+'</div>').join('')||'<p>No active blocks among the 50 recent profiles. Open any student’s security profile to inspect older restrictions.</p>';securityBindProfiles(root);}catch(e){root.textContent=e.message;}finally{button.disabled=false;}}
+const originalSecurityOpenStudent=securityOpenStudent;
+securityOpenStudent=async function(uid){await originalSecurityOpenStudent(uid);const root=$('securityStudent');if(!root)return;try{const [u,a]=await Promise.all([getDoc(doc(db,'users',uid)),getDoc(doc(db,'securityActivity',uid))]);if(!root.isConnected)return;const rows=sparkDecisions(u.data(),a.data()?.spark);const div=document.createElement('div');div.className='card mt-2';div.innerHTML='<h4>Spark automatic restrictions</h4><p class="small">Firebase UID: '+esc(uid)+'</p>'+rows.filter(r=>r.action==='permanent'||r.until>Date.now()).map(r=>'<p>'+esc(r.message)+' · '+(r.action==='permanent'?'Permanent':securityWhen(r.until))+'</p>').join('')+'<p class="small muted">Use Unblock student above to reset automatic restrictions.</p>';root.prepend(div);}catch(e){toast(e.message,'err');}};

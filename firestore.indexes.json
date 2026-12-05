@@ -307,6 +307,42 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "leaderboardCombined",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "averagePercentage",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "setCount",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "totalTimeUsed",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "appNotifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "targetUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "active",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

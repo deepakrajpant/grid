@@ -1,0 +1,61 @@
+DREAM JAPAN — FIREBASE FREE / SPARK PLAN UPDATE
+
+यो ZIP तपाईंको Firebase free plan का लागि हो। अघिल्लो Dream-Japan-Complete-Update.zip को सट्टा यो Spark package प्रयोग गर्नुहोस्।
+Cloud Functions, Blaze upgrade, billing account, service-account key वा paid TTS API चाहिँदैन। Firebase free quota भने लागू हुन्छ।
+
+पहिलेको package भन्दा मुख्य फरक
+1. Referral: विद्यार्थीले premium अघि साथीको code save गर्छ। Admin ले payment approve गर्दा premium, code lock, दुवैको रु ५० reward credit र duplicate रोक्ने receipt एउटै Firestore transaction मा save हुन्छन्। Admin browser बन्द भए पनि approve भइसकेको reward हराउँदैन; admin ले approve नगरेसम्म reward आउँदैन। Manual grant ले code lock गर्छ, purchase reward दिँदैन। Credit Profile मा देखिन्छ; यो automatic eSewa/bank cash transfer होइन।
+2. Automatic blocks: पहिलेकै securityActivity document भित्र daily counters र decisions save हुन्छन्। Event log, summary र daily decision एउटै transaction मा जोडिएका छन्। Rules ले totals र 3→1h, 5→12h, 7→24h thresholds जाँच्छन्। Nepal midnight मा counters reset हुन्छन्; चलिरहेको block पूरा अवधि रहन्छ। Admin Unblock ले पुराना restrictions र auto-counter cycle reset गर्छ।
+3. Custom automation: बढीमा 5 rules। All students वा Firebase UID अनुसार warning, temporary वा permanent restriction। Student आफैँले balance वा block reset बदल्न पाउँदैन। Saved policy admin ले मात्र बदल्न पाउँछ।
+4. Combined leaderboard: नयाँ official result save हुँदा दुवै group summaries बाट combined ranking त्यही transaction मा update हुन्छ। Rules ले दुई group averages र completed-set counts बाट average जाँच्छन्। Student view ले top 20 documents मात्र पढ्छ, सबै विद्यार्थीका results डाउनलोड गर्दैन। पाँच मिनेटको browser cache छ; आफ्नै नयाँ result save हुँदा cache हट्छ। Existing rankings चाहिँ एकपटक admin sync गर्नुपर्छ।
+5. Warnings/notifications: manual all/specific notices Firestore मा admin ले save गर्छ। Automatic screenshot/custom warnings validated security state बाट विद्यार्थीलाई देखिन्छन्। Close button browser मा त्यस विद्यार्थीका लागि सम्झिन्छ। Scheduled in-app notices app खुल्दा check हुन्छन्; OS push notification वा background server cron होइन।
+
+बाँकी requested features पनि समावेश छन्
+- Tests hub: December–January, October–November, Past, Random, Section practice, AI.
+- Random: imported past-question bank बाट 50 different questions (12 sv, 12 ce, 13 lc, 13 rc).
+- Section practice: दुवै official series बाट प्रति section 50 different random questions.
+- First-login app rules agreement; new rulesVersion हुँदा फेरि agreement.
+- Login/signup password show/hide.
+- ठूलो install card; iPhone Safari Share → Add to Home Screen instructions.
+- Profile feedback → admin verifies → Home मा publish.
+- AI question JSON editor, Japanese TTS, sanitized HTML reading passage, same timed exam/result UI.
+- AI/random history Profile मा छुट्टै; official leaderboard मा यी practice results गनिँदैनन्। Official bookmark/report tools पुरानै छन्; AI/random मा ती official-bank tools लुकाइएका छन्।
+- Original Google/email login, payment request, recorded-audio fallback, official exam controls र media paths retained.
+
+SETUP — FREE PLAN
+1. Live site र Firestore rules को backup राख्नुहोस्। Original Downloads files परिवर्तन गरिएको छैन।
+2. यो folder को पूरा firestore.rules Firebase Console → Firestore Database → Rules मा publish गर्नुहोस्। अघिल्लो paid/backend rules सँग मिसाउनु हुँदैन।
+3. firestore.indexes.json का indexes deploy गर्नुहोस्। Firebase CLI छ भने extracted folder बाट:
+   firebase login
+   firebase deploy --project dream-japan-9cad8 --only firestore
+   यो command ले Functions वा billing enable गर्दैन। Index build पूरा हुन केही समय लाग्न सक्छ।
+4. आफ्नो existing HTTPS hosting मा index.html, style.css, script.js, sw.js, manifest.webmanifest र icons/ सँगै upload गर्नुहोस्। पुरानो photos/audio library र domain/path जोगाउनुहोस्। tests/ public hosting मा नराख्नुहोस्।
+5. Firebase Hosting नै प्रयोग गर्ने भए मात्र:
+   firebase deploy --project dream-japan-9cad8 --only hosting
+   GitHub Pages वा अर्को existing hosting भए frontend files त्यहीँ upload गर्न सकिन्छ।
+6. Verified admin account बाट Profile → Admin → App & rewards खोल्नुहोस्। आफ्ना rules/messages/custom conditions save गर्नुहोस्।
+7. त्यही page को Sync next page मा All accounts processed नआएसम्म click गर्नुहोस्। यसले पुराना दुवै leaderboard groups बाट combined ranks बनाउँछ र पुराना premium accounts को referral lock गर्छ। Retroactive reward दिँदैन। नयाँ results त्यसपछि स्वतः combined transaction मा save हुन्छन्।
+8. Random tests का लागि past-question JSON import गर्नुहोस्। Google Form link मात्रबाट प्रश्नको bank पाइँदैन। Section practice मा प्रत्येक section को कम्तीमा 50 unique published questions हुनुपर्छ।
+9. AI JSON import/edit गरेर publish गर्नुहोस्। ai-set-example.json चार प्रश्न भएको draft schema example मात्र हो; तयार 50-question bank होइन। Audio field मा tts:日本語 वा पुरानै recorded-audio URL राख्न सकिन्छ।
+10. New student agreement, payment approval/referral pair, manual/automatic restrictions, combined rank, notifications र दुवै phone platform मा audio परीक्षण गरेर rollout गर्नुहोस्।
+
+CUSTOM RULE EXAMPLE
+[{"id":"copy-warning","event":"copy","threshold":3,"action":"warning","message":"Please stop copying questions.","targetUid":"all","enabled":true},{"id":"specific-student","event":"rapid","threshold":5,"action":"temporary","minutes":60,"message":"Too many rapid question requests.","targetUid":"REPLACE_WITH_FIREBASE_UID","enabled":true}]
+Events: copy, shortcut, rapid, menu, imageSave, audioSave, paste, capture, login.
+Actions: warning, temporary, permanent. Custom temporary duration: 1–525600 minutes. targetUid मा all वा वास्तविक Firebase UID राख्नुहोस्; referral code/email होइन।
+Rule disable गर्न enabled:false। Policy slot बदल्दा पुरानो अझै कडा active restriction छोटिँदैन; आवश्यक भए admin Unblock प्रयोग गर्नुहोस्।
+
+LIMITATIONS
+- Browsers cannot reliably confirm screenshots. Three-finger downward swipe / PrintScreen are approximate capture signals. Ordinary three-finger touch is logged separately and does not count as a capture. A modified browser can suppress reports. Rules validate received reports; they cannot observe an OS screenshot that the browser never receives.
+- Reports normally batch for about 30 seconds and need connectivity. This is not native screenshot prevention or instantaneous offline enforcement.
+- TTS uses device speech voices; missing Japanese voice, browser/OS restrictions and network/hosting issues can affect audio. Physical iPhone/Android playback has not been verified here.
+- Spark has usage quotas, not unlimited reads/writes. Combined rank queries read at most 20 rows, security state shares the existing summary/listener, and optional screens load on demand. Monitor Firebase Usage. When free quota is exhausted, operations may fail until quota resets; no billing was enabled here.
+- Existing old revoked-premium accounts with no retained purchase flag/profile history cannot be inferred automatically. Review those accounts before allowing referrals. New activations and revocations retain the permanent purchase flag.
+
+TEST STATUS
+14 Spark logic/package tests and 15 mocked-browser flow groups passed locally. Live Firestore rules compilation/Emulator Suite permission tests were not available. The actual project, production payment approval, indexes and device audio still need deployment checks. No live site, Firebase data or billing setting was changed in this chat.
+
+Official references:
+https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
+https://firebase.google.com/docs/firestore/quotas
+https://firebase.google.com/docs/firestore/security/rules-conditions
