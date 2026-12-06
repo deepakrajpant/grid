@@ -1,3 +1,10 @@
+CURRENT RELEASE: read UPDATE-v6.1.0.txt first.
+
+v6.0.2 RULES REPAIR: read RULES-FIX-v6.0.2.txt first.
+Full Rules compile and 41 local emulator checks now pass. For >2 custom
+conditions, deploy the corrected script.js with these Rules; index.html bumps
+the asset version. No migration/index/config change is needed for this repair.
+
 Dream Japan v6 — implementation, compatibility and rollout
 =========================================================
 
@@ -153,9 +160,9 @@ illustrate the format; they are not a reviewed 50-question examination.
 1) Keep a backup of the current live code and currently published rules/indexes.
    Export question banks/catalog/settings before editing. No migration or mass
    data update is executed by this package.
-2) FIRST validate firestore.rules in a Firebase emulator/demo project, including
-   denied writes in VERIFICATION.txt. This environment did NOT compile/run a
-   Firestore emulator; do not treat the local mock tests as rules authorization QA.
+2) Full Rules compilation and 41 local Firestore Emulator checks now pass; see
+   tests/firestore-emulator-results.json. Complete the remaining authorization
+   scenarios in VERIFICATION.txt in an emulator/demo project before live rollout.
 3) Add/merge needed indexes. Do not delete unrelated existing indexes. The new
    composite index is appNotifications: targetUid ASC, active ASC, createdAt DESC.
    Existing user-directory/results/report indexes are included. Extra bank rows,

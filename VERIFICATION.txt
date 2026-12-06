@@ -1,5 +1,18 @@
+CURRENT RELEASE: read UPDATE-v6.1.0.txt first.
+
 Verification / completion matrix — Dream Japan v6
 ================================================
+
+v6.0.1 UI follow-up: the current browser run also verifies an icon-only password
+eye inside the input's right edge, unchanged input value, a Share your success
+button immediately before Logout, no initially expanded feedback form, and modal
+feedback submission. Password/profile/dialog mobile screenshots were inspected.
+
+v6.0.2 RULES REPAIR:
+Official Firestore Emulator: complete file compiles, 41 local authorization
+checks PASS. See tests/firestore-emulator-results.json for exact test scope.
+Five custom conditions use an extra linked atomic proof, exercised in browser
+mocks and emulator; missing/forged proof is rejected. No production access.
 
 ACTUALLY RUN LOCALLY:
 • node --check script.js (ES-module syntax).
@@ -14,8 +27,8 @@ ACTUALLY RUN LOCALLY:
 
 REQUIREMENT MATRIX (implemented / local evidence / remaining real checks):
 1–2 Architecture/compatibility: original auth, paths, 12 official IDs retained;
-    code reviewed and old exam transaction exercised with mocks. Real old-client
-    operations against new rules still require emulator/staging verification.
+    code reviewed; original result and hourly security transactions also passed
+    actual emulator authorization checks. Full live-client rollout remains manual.
 3 Tests/navigation: 6 hub entries, random 12/12/13/13, 50-question practice,
     existing Forms retained, imported Past and AI use same engine. Random/practice/
     AI start/resume/result exercised. Actual Past questions must be imported.
@@ -30,7 +43,8 @@ REQUIREMENT MATRIX (implemented / local evidence / remaining real checks):
 4 Security: manual reasons/durations, daily thresholds, countdown, fixed custom
     windows/targets, opt-in gesture blocking. Thresholds, midnight, expiry,
     permanent priority, disable and no repeated trigger checked locally.
-    Actual touch/PrintScreen signals and Firestore denial behavior remain manual.
+    Actual touch/PrintScreen signals remain manual; selected Firestore denials
+    and block/reset behavior passed the emulator checks listed in the report.
 5 Agreement: version/timestamp, first-login gate and configurable re-acceptance;
     first-login acceptance tested locally. Rules changes during a real active
     exam and existing account rollout need staging/manual checks.
@@ -41,7 +55,7 @@ REQUIREMENT MATRIX (implemented / local evidence / remaining real checks):
     browser toggle tested. Keyboard/screen-reader checks remain manual.
 8 Feedback: private pending submission, neutral confirmation, approve/hide/delete,
     minimal public projection. Submission/approve/hide/projection tested locally.
-    Rules must reject student approval/public-copy writes in real emulator.
+    Actual emulator rejects student approval/public-copy writes.
 9 Audio: existing mirrors/blob MIME handling retained; loading/ready/playing/
     pause/error/retry and cleanup improved. Mock Audio pause/resume/cleanup tested;
     real CORS, network failures and iOS/Android codecs remain manual.
@@ -69,13 +83,16 @@ REQUIREMENT MATRIX (implemented / local evidence / remaining real checks):
     states, sanitized content and password icon. Mobile hub visually inspected.
     Full accessibility and all viewport/device review remain manual.
 16 Rules/rollout: full additive rules, old hourly path retained, new state cannot
-    be reduced by old writes; admin-only reward/moderation fields. STRUCTURAL REVIEW
-    ONLY. Rule compilation, request access-call/expression limits and all actual
-    allow/deny outcomes have NOT been verified in a Firestore emulator.
+    be reduced by old writes; admin-only reward/moderation fields. Full Rules
+    compiled; 41 actual local emulator checks passed, including five active
+    custom rules and linked original/additional leaderboard transactions.
+    The following broader checklist still contains unrun scenarios.
 17–18 Delivery: complete files + FULL-CODE.txt + setup/rollback/checklist and hashes.
     Rules not published, app not deployed, no destructive migration performed.
 
-MANDATORY FIRESTORE AUTHORIZATION TESTS BEFORE LIVE USE:
+BROADER FIRESTORE AUTHORIZATION CHECKLIST BEFORE LIVE USE:
+This is the original comprehensive release checklist, not a claim that all
+items ran. The exact 41 now-executed cases are in firestore-emulator-results.json.
 Use an emulator/demo project, verified admin token, Alice, Bob, a free student,
 a current premium student, expired premium and temporary/permanent blocked users.
 Do not run unauthorized-access probes against live accounts.

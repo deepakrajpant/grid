@@ -1,25 +1,25 @@
 {
-  "version": "6.0.0",
+  "version": "6.1.0",
   "files": [
     {
       "file": "index.html",
       "bytes": 2036,
-      "sha256": "ec13348b19281fa3bb94f2152284d0cbe7e301208cb07990d52cad997f2ae511"
+      "sha256": "d60a723d77f9ce2c1ecd0ca2003619078d98b292655a55d6a877c96f5be46147"
     },
     {
       "file": "style.css",
-      "bytes": 85488,
-      "sha256": "e6b2e5d4a5abd8a9d896c2f94834f01e3126c108b512f4f891467b73d9dffccd"
+      "bytes": 87402,
+      "sha256": "c3a1298edf9fab10e1b95be92b3248be2cba47c406ff2109e4260b6a336886f6"
     },
     {
       "file": "script.js",
-      "bytes": 342754,
-      "sha256": "fad6b52a54d8de769b152e2593108d10a828731dd9e5705382bd5ec2ecd79aed"
+      "bytes": 349357,
+      "sha256": "4a3e7e2543e57dd46d440eacf16183752b574bcddddc3d1561b02c898a5e1ed8"
     },
     {
       "file": "firestore.rules",
-      "bytes": 42440,
-      "sha256": "887a938df067a853f9e51707d95b3178b3dcf0b92bb1dad10c2ece74abb589c4"
+      "bytes": 43359,
+      "sha256": "713ca1e0af3ca21b11918b4b7e3235e734ebf60b5867d5fb346ce8b8ebd7215d"
     },
     {
       "file": "manifest.webmanifest",

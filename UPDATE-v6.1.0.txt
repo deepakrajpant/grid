@@ -1,0 +1,61 @@
+Dream Japan v6.1.0 — Invite and notifications update
+
+REPLACE index.html, script.js and style.css together; preserve your chosen
+index.html dream-japan-mode setting. The package defaults to auto (test hosts
+read-only). Use live explicitly for authorized writes with a test account.
+Firestore Rules are byte-for-byte unchanged from the corrected v6.0.2 release.
+Do not remove the mandatory Firestore rules_version = '2' declaration.
+No new index, migration, paid backend or secret is introduced.
+
+1. Invite is a profile button; account/balance reads happen only on click, except
+   when a valid shared invite link needs to apply its code after login.
+   Copy code, paste code/link and share link are available. Clipboard permission
+   denial gives native paste instructions. Existing applied codes are preserved;
+   premium locks, self-referral and trusted-payment reward checks remain in place.
+2. Other test results is removed from Profile without deleting saved attempts.
+3. Initial account check uses welcome/spinner wording. A real connection failure
+   still requires retry; protected content is never opened using stale privileges.
+4. Student agreement text hides its version; version/timestamp storage remains.
+5. Toasts/warnings and popup notices are centered with updated styling.
+6. Security lists load only through buttons. Automatic blocks and recent alerts
+   are first; Refresh loads totals, manual blocks and presence. Policy configuration
+   still subscribes for current security settings. Profile no longer reads history.
+7. Admin > App & rewards > Notifications: choose Center or Home horizontal card;
+   all or specific UID; manual/scheduled, automatic login or invite-applied trigger;
+   start/expiry, display seconds, repeat hours, allow dismissal, edit/delete/on/off.
+   HTML on HOME CARDS uses the same strict allowlist as reading passages. Scripts,
+   event handlers, unsafe elements and arbitrary links are stripped. Center text
+   remains escaped. Cards appear after Quick access and before Student experiences.
+8. Question payloads use memory cache keyed by bank ID/version. Current catalog,
+   account/block and access probes remain authoritative before using cached banks.
+
+TIMING LIMITS
+Notifications are read from existing active targeted queries (limit 50 per target)
+and evaluated in the open app. Automatic means presentation on login/invite state,
+not a new server-side job or a guaranteed closed-app push. Missed offline windows
+are not delivered retroactively. Dates use the administrator's local input time;
+security event windows remain Nepal time. Duration/repeat timers use device time
+for presentation only and never grant protected access or reward money. Dismissal
+is account-scoped in this browser; another device may display the notice again.
+The amount NPR 50 per side stays in the trusted premium approval workflow; changing
+a notification does not issue credit or transfer cash. Existing applied invite
+accounts do not incur background referral reads merely to display invite notices;
+these become eligible after a link applies or the Invite dialog loads the account.
+
+ACTUAL VALIDATION
+27 headless Edge browser checks (fake Firebase/Audio/TTS), including lazy invite,
+link code saving, safe home-card HTML, security order/click loading, original tests,
+password eye and feedback dialog. 18 Node edge checks; JS syntax, hashes, unique
+functions and unchanged Rules verified. Existing 41 emulator checks belong to the
+UNCHANGED v6.0.2 Rules; not rerun in this frontend release. No production writes.
+Real phones, clipboard/share permission prompts, OAuth redirects across real hosts,
+slow networks and the full production rollout remain manual checks. Public cards
+and signed-in notifications require the existing notification index to be ready.
+
+ROLLBACK
+Restore v6.0.2 HTML/CSS/JS as a unit, keeping corrected Rules and all data.
+New notification fields are additive; older clients may show card HTML as escaped
+text and lack trigger/placement controls. Pause new notices before rollback.
+FULL-CODE.txt contains complete deployable text files, delimited by filename.
+The older START-HERE/VERIFICATION documents describe the baseline; this file and
+current tests/browser-results.json describe this release and take precedence.
