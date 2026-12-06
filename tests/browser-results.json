@@ -1,5 +1,30 @@
 {
-  "passed": 15,
+  "passed": 23,
+  "checks": [
+    "Accessible login password toggle; unsupported browser has no install button",
+    "First-login agreement saved before home",
+    "Six test categories and mobile layout",
+    "50-question random test, distribution, uniqueness, resume and permission-checked cloud review reconstruction",
+    "50-question section practice",
+    "AI set reuses timer, sections, scoring and results",
+    "Existing official test and result/group leaderboard transaction",
+    "Feedback submission with neutral student messaging",
+    "Admin notifications and configurable security policy saved",
+    "Approve/hide feedback and minimal public projection",
+    "AI importer saves bank and permission catalog atomically; question editor opens",
+    "Deleted set identity/number remain reserved and restoration advances its version",
+    "Additional official set creation, timed exam, latest result and ranking transaction",
+    "Additional official retake counts once; duplicate retry and combined old/new average are correct",
+    "Original official set deletion preserves existing student results",
+    "Free AI access and unpublished bank rejected by client guard",
+    "Malformed importer input rejected and reading HTML sanitized",
+    "Japanese voice selection and two-play limit with a mock speech engine",
+    "File audio pause/resume counts once and navigation cleanup (mock Audio)",
+    "Real approval function credits Rs.50 each exactly once and records request audit",
+    "Security event, daily counters, restriction reason and countdown linked",
+    "iPhone user-agent install instructions (not physical Safari)",
+    "No browser runtime exceptions"
+  ],
   "errors": [],
-  "mode": "Headless Microsoft Edge; mocked Firebase and speech; iPhone user agent, not physical Safari; no production data touched"
+  "mode": "Headless Edge, 390px viewport; local fake Firebase, transaction ordering enforced, speech mocked; no real Firebase or physical mobile device"
 }

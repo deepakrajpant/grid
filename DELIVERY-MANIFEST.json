@@ -1,0 +1,76 @@
+{
+  "version": "6.0.0",
+  "files": [
+    {
+      "file": "index.html",
+      "bytes": 2036,
+      "sha256": "ec13348b19281fa3bb94f2152284d0cbe7e301208cb07990d52cad997f2ae511"
+    },
+    {
+      "file": "style.css",
+      "bytes": 85488,
+      "sha256": "e6b2e5d4a5abd8a9d896c2f94834f01e3126c108b512f4f891467b73d9dffccd"
+    },
+    {
+      "file": "script.js",
+      "bytes": 342754,
+      "sha256": "fad6b52a54d8de769b152e2593108d10a828731dd9e5705382bd5ec2ecd79aed"
+    },
+    {
+      "file": "firestore.rules",
+      "bytes": 42440,
+      "sha256": "887a938df067a853f9e51707d95b3178b3dcf0b92bb1dad10c2ece74abb589c4"
+    },
+    {
+      "file": "manifest.webmanifest",
+      "bytes": 419,
+      "sha256": "5963f653bfc9f97e671fcb276eeb30e8664d215ded57d3013ae3aa848a69462d"
+    },
+    {
+      "file": "sw.js",
+      "bytes": 1173,
+      "sha256": "c8d6cbd3f20225dd6049cfc979cb1a262a7dd220e7b8c2a6d9f9759ac9411b4f"
+    },
+    {
+      "file": "firestore.indexes.json",
+      "bytes": 8704,
+      "sha256": "a64bcd7bbe9b6f78b843906d4a9deca3c09621f5efe896fd91a69ab5a561754a"
+    },
+    {
+      "file": "firebase.json",
+      "bytes": 96,
+      "sha256": "a884ddf69f78a2e0aa2e236359d7c52a53f6203b70b39e6cc15b8cd3012853d3"
+    },
+    {
+      "file": "ai-set-example.json",
+      "bytes": 1785,
+      "sha256": "716dbe29262285ef49198f94ca83a8f5c1a6d952209926f0d5745c40c1f65917"
+    },
+    {
+      "file": "ai-set-template.schema.json",
+      "bytes": 3095,
+      "sha256": "122aaa57ded204c2e0e3a7c055dafad399286b39fb8c0a44808f0586490ed33e"
+    },
+    {
+      "file": "AI-PROMPT.txt",
+      "bytes": 618,
+      "sha256": "8c672f323840ef9e30050f23dd042e0b3f91d1ec86101119d40e51d22345a8e5"
+    },
+    {
+      "file": "icons/icon.svg",
+      "bytes": 246,
+      "sha256": "9d75f2ad80a7d2cf78adf06899dc4ff17e958e37f32afb86b0192148001eaf25"
+    },
+    {
+      "file": "icons/icon-192.png",
+      "bytes": 3957,
+      "sha256": "75d1af5ea7f87b055255e1079746200a414a84556b9ef0c35537e91607043811"
+    },
+    {
+      "file": "icons/icon-512.png",
+      "bytes": 362963,
+      "sha256": "05c866c4deb36829879da476adf09f361376d2a21b3f78fc9b0dad5bf7507b34"
+    }
+  ],
+  "liveFirebaseTouched": false
+}

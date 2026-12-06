@@ -1,38 +1,121 @@
-SPARK VERSION VERIFICATION
+Verification / completion matrix — Dream Japan v6
+================================================
 
-14 local logic/package tests:
-- No Firebase Functions import, backend deployment entry or functions directory.
-- Exact daily 3/5/7 capture thresholds and 1/12/24-hour durations.
-- Nepal-day reset preserves existing restriction duration.
-- Ordinary touches/media views do not count as screenshot signals.
-- Capture policy can be disabled and re-enabled.
-- Custom UID targeting, permanent restriction and admin reset.
-- A changed policy cannot shorten a stronger active restriction.
-- Referral registration/save does not require reading another student's private user profile.
-- NPR 50 to each account in the admin approval transaction, once only.
-- Reject self-referral, unknown codes and post-premium changes.
-- Manual grants and legacy revocations lock codes without purchase rewards.
-- Exact combined average recovered from group summaries.
-- Top-20 rank query reads 20 records instead of all student results.
-- Static rules checks link event + summary + decision and restrict balances/rewards.
+ACTUALLY RUN LOCALLY:
+• node --check script.js (ES-module syntax).
+• tests/browser-smoke.cjs: 23 headless Microsoft Edge checks; 390px mobile viewport.
+  Local fake Firebase, staged mock transactions enforcing reads-before-writes,
+  fake speech/Audio. This is not a Firebase Rules emulator or physical phone.
+• node --test tests/edge-cases.cjs: 18 edge-case / structural checks.
+• Mobile Tests hub screenshot visually inspected; no horizontal overflow.
+• PWA icons checked: actual PNG sizes 192x192 and 512x512.
+• Browser error collection was empty in the passing smoke run.
+• Production Firebase was not accessed by the tests; no real accounts/data changed.
 
-15 headless Edge browser flow groups with fake Firestore data:
-- Password show/hide and install card.
-- First-login agreement.
-- Six-category Tests hub at mobile width.
-- 50-question random test, resume, result, review.
-- 50-question section practice.
-- AI timed exam/results.
-- Official exam and result-saving transaction.
-- Profile referral display and pending review submission.
-- Admin notification and policy forms.
-- HTML passage sanitization; no runtime errors.
-- AI import publishes catalog and bank.
-- TTS callback bookkeeping / two-play limit (mock speech engine).
-- iPhone install instructions (iPhone user agent, not physical Safari).
-- Referral reward wired into the existing premium approval flow.
-- Security report and daily state produce the blocked-account UI.
+REQUIREMENT MATRIX (implemented / local evidence / remaining real checks):
+1–2 Architecture/compatibility: original auth, paths, 12 official IDs retained;
+    code reviewed and old exam transaction exercised with mocks. Real old-client
+    operations against new rules still require emulator/staging verification.
+3 Tests/navigation: 6 hub entries, random 12/12/13/13, 50-question practice,
+    existing Forms retained, imported Past and AI use same engine. Random/practice/
+    AI start/resume/result exercised. Actual Past questions must be imported.
+    AI/Past set create/edit/delete, row editor/download, strict import/export and
+    prompt/schema/example implemented. AI import/editor tested locally. Original
+    official set IDs remain intact; additional official sets use stable new IDs,
+    separate latest results and a linked additional ranking summary. Their create,
+    exam/save/rank flow and original-set deletion/history preservation were tested.
+    Additional retakes/retries and the combined old/new average were also checked.
+    Compact random-result history was reloaded and its review rebuilt via bank
+    permission/version checks; full question text was absent from that cloud record.
+4 Security: manual reasons/durations, daily thresholds, countdown, fixed custom
+    windows/targets, opt-in gesture blocking. Thresholds, midnight, expiry,
+    permanent priority, disable and no repeated trigger checked locally.
+    Actual touch/PrintScreen signals and Firestore denial behavior remain manual.
+5 Agreement: version/timestamp, first-login gate and configurable re-acceptance;
+    first-login acceptance tested locally. Rules changes during a real active
+    exam and existing account rollout need staging/manual checks.
+6 Install: native supported flow, standalone skip, iOS instructions, dismissal,
+    scoped shell SW. iPhone USER AGENT instruction and unsupported-button behavior
+    tested; real beforeinstallprompt, installed mode and Safari remain manual.
+7 Password: show/hide icon, type=button, aria attributes and autofill attributes;
+    browser toggle tested. Keyboard/screen-reader checks remain manual.
+8 Feedback: private pending submission, neutral confirmation, approve/hide/delete,
+    minimal public projection. Submission/approve/hide/projection tested locally.
+    Rules must reject student approval/public-copy writes in real emulator.
+9 Audio: existing mirrors/blob MIME handling retained; loading/ready/playing/
+    pause/error/retry and cleanup improved. Mock Audio pause/resume/cleanup tested;
+    real CORS, network failures and iOS/Android codecs remain manual.
+10 AI: same timed exam/result engine, safe reading HTML, late Japanese voices,
+    play/stop/replay. Mock TTS count and sanitization tested. Real device voice
+    availability/playback remains manual.
+11 Notifications: all/specific/manual/custom/security notices, start/expiry,
+    enable/edit/disable/dismiss, stable automatic IDs and existing local read state.
+    Admin save exercised. Real timed delivery, dismissal and quota checks pending.
+    No browser-closed scheduler or remote push delivery is claimed.
+12 Leaderboard: combined existing group summaries, latest attempt each set,
+    unattempted excluded, count/time/UID ties, top 20. Math tested locally.
+    Real pagination/index/quota behavior and old-client updates remain staging QA.
+    Refresh reads all small group summaries, cached 5 minutes; not fixed 20 reads.
+13 Referral: code registry, self/invalid checks, pre-purchase save/lock, explicit
+    campaign cutoff, first verified admin approval, atomic Rs.50 + Rs.50 credits,
+    deterministic ledger, external-payout recording. Real approval function,
+    duplicate approval, self/invalid/old premium cases tested with mock data.
+    Actual Firestore concurrency/security and real payout audit remain pending.
+14 Performance: single auth initialization; questions/history not needed for first
+    home; secondary content async; fresh privilege checks; listeners cleaned;
+    read-only staging guard. Local guard and no-write paths tested. Real latency,
+    quota use and multi-tab browser lifecycle remain manual measurements.
+15 UI: existing branding, mobile hub, consistent fields/buttons, useful empty/error
+    states, sanitized content and password icon. Mobile hub visually inspected.
+    Full accessibility and all viewport/device review remain manual.
+16 Rules/rollout: full additive rules, old hourly path retained, new state cannot
+    be reduced by old writes; admin-only reward/moderation fields. STRUCTURAL REVIEW
+    ONLY. Rule compilation, request access-call/expression limits and all actual
+    allow/deny outcomes have NOT been verified in a Firestore emulator.
+17–18 Delivery: complete files + FULL-CODE.txt + setup/rollback/checklist and hashes.
+    Rules not published, app not deployed, no destructive migration performed.
 
-No live Firebase operations, billing changes or deployment were performed.
-Firestore rules have static consistency checks only; live compilation and emulator permission tests were not run.
-Physical iPhone/Android audio and native installation remain unverified.
+MANDATORY FIRESTORE AUTHORIZATION TESTS BEFORE LIVE USE:
+Use an emulator/demo project, verified admin token, Alice, Bob, a free student,
+a current premium student, expired premium and temporary/permanent blocked users.
+Do not run unauthorized-access probes against live accounts.
+
+[ ] Owner get own profile allowed; get another student profile denied.
+[ ] Student profile create role=admin/premium!=null/status override denied.
+[ ] Updates to premium/status/securityResetAt/securityBlockUntil/counters denied.
+[ ] Nonverified admin email and forged users.role=admin cannot admin-write.
+[ ] Old valid hourly event+summary batches allowed with correct autoTier.
+[ ] Old summary dropping/changing any existing spark field denied.
+[ ] v6 event without its linked summary/daily state denied.
+[ ] Counter reduction, wrong Nepal-day bucket, wrong duration/message/trigger denied.
+[ ] Reusing the same immutable event ID denied; client retry does not double count.
+[ ] Legacy, free, premium, expired, blocked and unpublished bank reads checked.
+[ ] New bank access/published/version follows byId catalog, not UI flags.
+[ ] Empty accessProbes/premiumProbes reads use server-time block/premium checks.
+[ ] New official latest-result and leaderboardAdditional transactions are linked;
+    direct arbitrary changes to count/points/time/average fail authorization.
+[ ] Original result+group leaderboard transaction stays within document-call limits.
+[ ] Direct arbitrary leaderboard score write rejected by linked-result validation.
+    Browser-scored fabricated answers cannot be proven false by these rules alone.
+[ ] Student review status=approved/verifiedBy and publicReviews write denied.
+[ ] Student notification authoring and another user's read state denied.
+[ ] Student reward balance/lock/ledger manipulation denied.
+[ ] Referral code ownership/registry linkage, invalid/self/post-premium save denied.
+[ ] Admin payment approval and concurrent duplicate approvals credit each side once.
+[ ] Permanent block and temporary expiry deny/allow actual question reads correctly.
+[ ] New state schema validates with five active custom rules under expression limits.
+[ ] Old live client login, premium request/approval, result saving, bookmarks,
+    device preference, question reports and security reports still function.
+
+REAL DEVICE / NETWORK CHECKS BEFORE RELEASE:
+[ ] iPhone Safari and Android Chrome audio tap, pause, resume, retry, source failure.
+[ ] Japanese local/downloaded/no voice; late voices; TTS stop and question change.
+[ ] Install event, iOS Add to Home Screen, installed standalone, dismiss/reopen.
+[ ] Actual touch swipes; ordinary multitouch false positives; assistive gestures.
+[ ] Slow/offline/reconnect, time-zone/day boundary and multiple tabs/users.
+[ ] Production/test host mode is intentional; no accidental staging writes.
+[ ] Different GitHub paths keep separate Auth sessions, app caches and exam state;
+    real Firebase Auth sign-out in the test repository leaves production signed in.
+
+Do not call the unrun checks "tested". This package is a locally checked update
+candidate; production security validation and physical-device QA remain necessary.

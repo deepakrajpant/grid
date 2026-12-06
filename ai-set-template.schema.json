@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dream Japan imported set",
+  "type": "object",
+  "required": [
+    "id",
+    "idx",
+    "name",
+    "duration",
+    "totalMarks",
+    "passMarks",
+    "access",
+    "isPublished",
+    "rows"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(ai|past|official)_[a-zA-Z0-9_-]{1,60}$"
+    },
+    "idx": {
+      "type": "integer",
+      "minimum": 1001,
+      "maximum": 899999
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "duration": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 180
+    },
+    "totalMarks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "passMarks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "access": {
+      "enum": [
+        "free",
+        "premium"
+      ]
+    },
+    "isPublished": {
+      "type": "boolean"
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": [
+          "section",
+          "question",
+          "answer",
+          "A",
+          "B",
+          "C"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "set": {
+            "type": "integer"
+          },
+          "section": {
+            "enum": [
+              "sv",
+              "ce",
+              "lc",
+              "rc"
+            ]
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "answer": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "A": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "B": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "C": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "D": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "passage": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "audio": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "explanation": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "marks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 250
+          }
+        }
+      }
+    }
+  },
+  "description": "Importer additionally checks all four sections, correct option content, passMarks <= totalMarks, unique IDs, safe media URLs and bank size <=700 KB. AI/past prefix must match selected collection; idx is unique across both."
+}

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
  <meta charset="UTF-8">
+ <meta name="dream-japan-mode" content="auto">
  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="theme-color" content="#173d53">
  <meta name="description" content="Dream Japan JFT mock tests, listening practice and learning progress.">
@@ -13,8 +14,8 @@
  <link rel="manifest" href="./manifest.webmanifest">
  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
  <link rel="apple-touch-icon" href="./icons/icon-192.png">
- <link rel="modulepreload" href="./script.js?v=5.1.0-spark">
- <link rel="stylesheet" href="./style.css?v=5.1.0-spark">
+ <link rel="modulepreload" href="./script.js?v=6.0.0">
+ <link rel="stylesheet" href="./style.css?v=6.0.0">
 </head>
 <body>
  <div id="app"><div class="loading-screen"><div class="login-logo">DJ</div><h1>Dream Japan</h1><p>Preparing your learning space</p><div class="spinner" role="status" aria-label="Loading"></div></div></div>
@@ -22,7 +23,7 @@
  <div class="overlay" id="modal"></div>
  <noscript>Enable JavaScript to use Dream Japan mock tests.</noscript>
  <script type="module">
-  import('./script.js?v=5.1.0-spark').catch(error => {
+  import('./script.js?v=6.0.0').catch(error => {
    console.error(error);
    const box = document.createElement('div'); box.className='loading-screen';
    const title=document.createElement('h2');title.textContent='Dream Japan could not start';
@@ -31,6 +32,5 @@
    box.append(title,text,retry);document.getElementById('app').replaceChildren(box);
   });
  </script>
-<script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));</script>
 </body>
 </html>

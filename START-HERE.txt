@@ -1,61 +1,261 @@
-DREAM JAPAN — FIREBASE FREE / SPARK PLAN UPDATE
+Dream Japan v6 — implementation, compatibility and rollout
+=========================================================
 
-यो ZIP तपाईंको Firebase free plan का लागि हो। अघिल्लो Dream-Japan-Complete-Update.zip को सट्टा यो Spark package प्रयोग गर्नुहोस्।
-Cloud Functions, Blaze upgrade, billing account, service-account key वा paid TTS API चाहिँदैन। Firebase free quota भने लागू हुन्छ।
+१. छोटो analysis
 
-पहिलेको package भन्दा मुख्य फरक
-1. Referral: विद्यार्थीले premium अघि साथीको code save गर्छ। Admin ले payment approve गर्दा premium, code lock, दुवैको रु ५० reward credit र duplicate रोक्ने receipt एउटै Firestore transaction मा save हुन्छन्। Admin browser बन्द भए पनि approve भइसकेको reward हराउँदैन; admin ले approve नगरेसम्म reward आउँदैन। Manual grant ले code lock गर्छ, purchase reward दिँदैन। Credit Profile मा देखिन्छ; यो automatic eSewa/bank cash transfer होइन।
-2. Automatic blocks: पहिलेकै securityActivity document भित्र daily counters र decisions save हुन्छन्। Event log, summary र daily decision एउटै transaction मा जोडिएका छन्। Rules ले totals र 3→1h, 5→12h, 7→24h thresholds जाँच्छन्। Nepal midnight मा counters reset हुन्छन्; चलिरहेको block पूरा अवधि रहन्छ। Admin Unblock ले पुराना restrictions र auto-counter cycle reset गर्छ।
-3. Custom automation: बढीमा 5 rules। All students वा Firebase UID अनुसार warning, temporary वा permanent restriction। Student आफैँले balance वा block reset बदल्न पाउँदैन। Saved policy admin ले मात्र बदल्न पाउँछ।
-4. Combined leaderboard: नयाँ official result save हुँदा दुवै group summaries बाट combined ranking त्यही transaction मा update हुन्छ। Rules ले दुई group averages र completed-set counts बाट average जाँच्छन्। Student view ले top 20 documents मात्र पढ्छ, सबै विद्यार्थीका results डाउनलोड गर्दैन। पाँच मिनेटको browser cache छ; आफ्नै नयाँ result save हुँदा cache हट्छ। Existing rankings चाहिँ एकपटक admin sync गर्नुपर्छ।
-5. Warnings/notifications: manual all/specific notices Firestore मा admin ले save गर्छ। Automatic screenshot/custom warnings validated security state बाट विद्यार्थीलाई देखिन्छन्। Close button browser मा त्यस विद्यार्थीका लागि सम्झिन्छ। Scheduled in-app notices app खुल्दा check हुन्छन्; OS push notification वा background server cron होइन।
+Supplied baseline: Downloads/index (22).html, style (22).css, script (17).js
+र chat मा दिएको Firestore Rules। SOURCE-BASELINE.json मा actual file hashes छन्।
 
-बाँकी requested features पनि समावेश छन्
-- Tests hub: December–January, October–November, Past, Random, Section practice, AI.
-- Random: imported past-question bank बाट 50 different questions (12 sv, 12 ce, 13 lc, 13 rc).
-- Section practice: दुवै official series बाट प्रति section 50 different random questions.
-- First-login app rules agreement; new rulesVersion हुँदा फेरि agreement.
-- Login/signup password show/hide.
-- ठूलो install card; iPhone Safari Share → Add to Home Screen instructions.
-- Profile feedback → admin verifies → Home मा publish.
-- AI question JSON editor, Japanese TTS, sanitized HTML reading passage, same timed exam/result UI.
-- AI/random history Profile मा छुट्टै; official leaderboard मा यी practice results गनिँदैनन्। Official bookmark/report tools पुरानै छन्; AI/random मा ती official-bank tools लुकाइएका छन्।
-- Original Google/email login, payment request, recorded-audio fallback, official exam controls र media paths retained.
+यो Firebase SDK 10.12.0 प्रयोग गर्ने plain-JavaScript SPA हो। Hash navigation,
+Google/email login, verified-email administrator, manual premium payment approval,
+१२ official sets, ४ sections, weighted scoring, latest result per set, answer
+reviews, bookmarks, progress, admin pagination र security reports यसमा छन्।
+Existing branding, Firebase configuration र media URL bases राखिएका छन्।
 
-SETUP — FREE PLAN
-1. Live site र Firestore rules को backup राख्नुहोस्। Original Downloads files परिवर्तन गरिएको छैन।
-2. यो folder को पूरा firestore.rules Firebase Console → Firestore Database → Rules मा publish गर्नुहोस्। अघिल्लो paid/backend rules सँग मिसाउनु हुँदैन।
-3. firestore.indexes.json का indexes deploy गर्नुहोस्। Firebase CLI छ भने extracted folder बाट:
-   firebase login
-   firebase deploy --project dream-japan-9cad8 --only firestore
-   यो command ले Functions वा billing enable गर्दैन। Index build पूरा हुन केही समय लाग्न सक्छ।
-4. आफ्नो existing HTTPS hosting मा index.html, style.css, script.js, sw.js, manifest.webmanifest र icons/ सँगै upload गर्नुहोस्। पुरानो photos/audio library र domain/path जोगाउनुहोस्। tests/ public hosting मा नराख्नुहोस्।
-5. Firebase Hosting नै प्रयोग गर्ने भए मात्र:
-   firebase deploy --project dream-japan-9cad8 --only hosting
-   GitHub Pages वा अर्को existing hosting भए frontend files त्यहीँ upload गर्न सकिन्छ।
-6. Verified admin account बाट Profile → Admin → App & rewards खोल्नुहोस्। आफ्ना rules/messages/custom conditions save गर्नुहोस्।
-7. त्यही page को Sync next page मा All accounts processed नआएसम्म click गर्नुहोस्। यसले पुराना दुवै leaderboard groups बाट combined ranks बनाउँछ र पुराना premium accounts को referral lock गर्छ। Retroactive reward दिँदैन। नयाँ results त्यसपछि स्वतः combined transaction मा save हुन्छन्।
-8. Random tests का लागि past-question JSON import गर्नुहोस्। Google Form link मात्रबाट प्रश्नको bank पाइँदैन। Section practice मा प्रत्येक section को कम्तीमा 50 unique published questions हुनुपर्छ।
-9. AI JSON import/edit गरेर publish गर्नुहोस्। ai-set-example.json चार प्रश्न भएको draft schema example मात्र हो; तयार 50-question bank होइन। Audio field मा tts:日本語 वा पुरानै recorded-audio URL राख्न सकिन्छ।
-10. New student agreement, payment approval/referral pair, manual/automatic restrictions, combined rank, notifications र दुवै phone platform मा audio परीक्षण गरेर rollout गर्नुहोस्।
+Collections/paths retained:
+users/{uid}, users/{uid}/results, latestResults, resultReviews, securityActions;
+appConfig/main, appConfig/mockTests; jftoctnovset legacy document
+QORwII8D7qLZ7wuCDW36 and set_1…set_6; jftdecjanset/set_7…set_12;
+plans, accessRequests, deviceBindings, leaderboard, leaderboardDecJan,
+questionReports, securityActivity/{uid}/events, securitySettings/policy,
+adminAuditLogs. Existing results and premium documents are not migrated.
 
-CUSTOM RULE EXAMPLE
-[{"id":"copy-warning","event":"copy","threshold":3,"action":"warning","message":"Please stop copying questions.","targetUid":"all","enabled":true},{"id":"specific-student","event":"rapid","threshold":5,"action":"temporary","minutes":60,"message":"Too many rapid question requests.","targetUid":"REPLACE_WITH_FIREBASE_UID","enabled":true}]
-Events: copy, shortcut, rapid, menu, imageSave, audioSave, paste, capture, login.
-Actions: warning, temporary, permanent. Custom temporary duration: 1–525600 minutes. targetUid मा all वा वास्तविक Firebase UID राख्नुहोस्; referral code/email होइन।
-Rule disable गर्न enabled:false। Policy slot बदल्दा पुरानो अझै कडा active restriction छोटिँदैन; आवश्यक भए admin Unblock प्रयोग गर्नुहोस्।
+Findings: Past sets were Google Form links, not an importable question bank.
+Leaderboards were separate. Security used fixed Nepal-hour points rather than
+custom daily capture tiers. TTS had basic ja-JP speech but no robust voice state.
+Cached profiles could supply stale privileges, profile listeners did not always
+refresh changed premium fields, and independent native audio could overlap.
+JSON normalization could default a missing answer before validation.
 
-LIMITATIONS
-- Browsers cannot reliably confirm screenshots. Three-finger downward swipe / PrintScreen are approximate capture signals. Ordinary three-finger touch is logged separately and does not count as a capture. A modified browser can suppress reports. Rules validate received reports; they cannot observe an OS screenshot that the browser never receives.
-- Reports normally batch for about 30 seconds and need connectivity. This is not native screenshot prevention or instantaneous offline enforcement.
-- TTS uses device speech voices; missing Japanese voice, browser/OS restrictions and network/hosting issues can affect audio. Physical iPhone/Android playback has not been verified here.
-- Spark has usage quotas, not unlimited reads/writes. Combined rank queries read at most 20 rows, security state shares the existing summary/listener, and optional screens load on demand. Monitor Firebase Usage. When free quota is exhausted, operations may fail until quota resets; no billing was enabled here.
-- Existing old revoked-premium accounts with no retained purchase flag/profile history cannot be inferred automatically. Review those accounts before allowing referrals. New activations and revocations retain the permanent purchase flag.
+मुख्य implementation:
+index.html: versioned assets and deployment-mode switch.
+style.css: existing styles plus accessible compact controls.
+script.js: six-category Tests hub; 50-question practice/random generation;
+same exam engine for AI/imported Past sets; agreement gate/version control;
+feedback/private moderation/public projection; notifications and timing controls;
+daily/custom security; referral accounting in original approval transaction;
+combined ranking from existing summaries; preview guard; media cleanup/TTS.
+firestore.rules: legacy operations retained and additive protected paths.
+manifest.webmanifest, sw.js, icons/: install assets; public shell cache only.
 
-TEST STATUS
-14 Spark logic/package tests and 15 mocked-browser flow groups passed locally. Live Firestore rules compilation/Emulator Suite permission tests were not available. The actual project, production payment approval, indexes and device audio still need deployment checks. No live site, Firebase data or billing setting was changed in this chat.
+२. Updated code
 
-Official references:
-https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
-https://firebase.google.com/docs/firestore/quotas
-https://firebase.google.com/docs/firestore/security/rules-conditions
+Deploy exactly these website files, with these names:
+  index.html
+  style.css
+  script.js
+  manifest.webmanifest
+  sw.js
+  icons/icon.svg
+  icons/icon-192.png
+  icons/icon-512.png
+
+firestore.rules is the complete rules file. firestore.indexes.json contains
+required query indexes and optional index exemptions. firebase.json contains only
+Firestore CLI configuration. Do not upload tests as part of the website.
+
+FULL-CODE.txt contains the complete text of every deployable text file in separate
+filename-delimited code blocks. Nothing needs to be spliced into the old files.
+AI-PROMPT.txt, ai-set-template.schema.json and ai-set-example.json are complete
+download examples, also available through the admin interface. Demo questions
+illustrate the format; they are not a reviewed 50-question examination.
+
+३. Security / compatibility limitations
+
+• Admin authorization still uses verified Firebase Auth email, never users.role.
+  Students cannot change protected premium, block, counters, approval or reward
+  fields. New bank access checks published/access/version in catalog byId maps.
+• Old hourly reports retain their original calculation. New reports must commit
+  their event, summary and validated daily/custom state together. Old writes must
+  preserve that new state exactly. Event documents are immutable; retry IDs are
+  reused and checked before committing. Neither normal expiry nor manual unblock
+  resets the daily capture count. Nepal calendar days run midnight–midnight
+  Asia/Kathmandu (UTC+05:45). Counts use the accepted report's server-commit day,
+  so delayed/offline reports belong to the day they reach Firestore, not an
+  untrusted gesture timestamp. Durations start at that commit crossing a tier.
+• Custom policy supports at most five rules and fixed 1–1440-minute time windows
+  anchored to Nepal time. It does not implement arbitrary executable conditions
+  or sliding windows. Actions: warning, temporary block, permanent block.
+• Browser signals do not prove screenshots. A three-finger downward swipe and a
+  PrintScreen key are approximate observations. Three-finger touches alone are
+  recorded separately and do not count as captures. Gesture auto-blocking defaults
+  OFF; thresholds default to 3/5/7, durations to 60/720/1440 minutes. Admin may enable
+  it after testing false positives. The browser cannot prevent OS capture or force
+  a modified client to report events. Rules protect accepted counters and enforce
+  recorded restrictions; they cannot independently detect screenshots.
+• Old clients do not show the new agreement UI. The new client requires acceptance
+  before its main app UI. Server-enforcing acceptance on ALL existing bank paths
+  would break old clients, so those legacy bank permissions are retained.
+• The old monolithic October bank cannot isolate individual hidden/free sets.
+  Use the existing explicit Split bank tool after backup before changing access.
+  New section generation refuses partially accessible legacy sources instead of
+  downloading forbidden questions. The original source document is not deleted.
+• The 12 original official identities are retained to preserve scoring/history
+  compatibility. Their settings/questions/publication can be edited. Delete set
+  clears questions and hides the set while preserving its identity and results.
+  New official sets for BOTH categories, AI sets and imported Past sets can be
+  added/edited/deleted from the same management area with permanent new IDs/idx.
+  New official banks use officialExtraBanks; latestExtraOfficialResults and the
+  linked leaderboardAdditional summary support their latest-attempt ranking.
+  Do not reuse an existing official ID to represent a different historical exam.
+• Random tests use only accessible published imported Past banks, never scrape
+  Google Forms. Import your actual past questions first. Distribution in section
+  order: 12/12/13/13. Exact duplicates are removed including media in identity.
+  Insufficient unique questions produces an explicit message. Weighted exam marks
+  are normalized to 250 by the existing scoring engine. Practice requires 50 unique
+  questions from the two official groups. It never silently duplicates questions.
+• Both old and new clients' official ranks are combined from existing group
+  summaries. Latest retake per completed set counts once; unattempted sets are
+  excluded. Integer percentage totals are reconstructed from rounded group means.
+  Ties: more completed sets, lower total time, lexical UID. Top 20 only are shown.
+  Summary reads are paginated and cached 5 minutes. Accurate old-client support
+  requires up to three summary documents per participating student at refresh;
+  this is O(students), not a 20-read guarantee. No attempt-history scan is needed.
+  Results remain browser-scored practice results. Rules check linkage/shape/math,
+  not the truth of answers; tamper-proof grading needs trusted scoring infrastructure.
+• Referral balances are credits, NOT money transfers. Both parties receive NPR 50
+  only in the verified admin approval transaction. Manual grants, renewals and
+  duplicate approvals do not issue buyer rewards. Code is locked on first premium
+  activation; an immutable-per-buyer reward identity prevents repeat credits.
+  Payout management records a real external payout for both students and deducts
+  their credits; it does not send money. Do not click it before paying externally.
+  For safe historical eligibility, buyer rewards apply only to accounts created
+  after explicit campaign activation. Existing students can still earn as referrers.
+  Historical accounts whose premium was removed have no provable purchase history;
+  they cannot safely be treated as first-time buyers automatically.
+  After campaign activation use THIS updated admin payment-approval UI. Old admin
+  clients cannot execute the new referral accounting transaction. Admin may audit
+  an exceptional old-client approval manually; it is not auto-rewarded.
+• Feedback submission shows neutral confirmation. Only approved public projections
+  (name, text, rating, publish time) are displayed. Moderation supports pagination.
+  Private submissions/audit fields
+  remain owner/admin-only. A student cannot write the public projection or approve
+  themselves. A resubmission does not change the previously approved public copy.
+• Notification dismissal preserves browser-local read state. Custom automatic
+  notices use stable IDs from security state; no duplicate Firestore fan-out is
+  created. Up to 50 active notices per audience are loaded. Timed notifications
+  become visible while this app is open; no server scheduler/push is configured.
+  No background tasks run after the browser closes. Expired block checks still
+  use request.time on the next Firestore request without a scheduled unblock job.
+• File audio keeps source/mirror recovery, timeouts and bounded blob fallback.
+  Playback errors do not count as completed plays. Native media and TTS stop on
+  question/navigation/exit; Japanese voices are preferred and late voices awaited.
+  Japanese voice installation, media host/CORS, codec and user gestures depend on
+  the actual device. There is no all-device/all-network guarantee.
+• New non-core cloud results keep scores, answer indices and source references,
+  not duplicate question text/media. Review re-fetches only currently authorized,
+  published banks at the saved version. Unpublished, removed or changed sources
+  produce an explicit unavailable message. Browser content previously delivered
+  cannot be remotely retracted from a user who already copied it.
+
+४. Safe setup / deployment
+
+1) Keep a backup of the current live code and currently published rules/indexes.
+   Export question banks/catalog/settings before editing. No migration or mass
+   data update is executed by this package.
+2) FIRST validate firestore.rules in a Firebase emulator/demo project, including
+   denied writes in VERIFICATION.txt. This environment did NOT compile/run a
+   Firestore emulator; do not treat the local mock tests as rules authorization QA.
+3) Add/merge needed indexes. Do not delete unrelated existing indexes. The new
+   composite index is appNotifications: targetUid ASC, active ASC, createdAt DESC.
+   Existing user-directory/results/report indexes are included. Extra bank rows,
+   large answer sections/text and catalog maps have index exemptions to save quota.
+4) After rules validation, publish additive rules before the new write-enabled
+   client. On a shared Firebase project rules affect BOTH repositories immediately.
+   Confirm that the old client still logs in, reads paid sets, submits results,
+   approves premium and writes hourly security reports. Do not open test rules.
+5) Upload website files to the separate GitHub test repository. In index.html:
+     <meta name="dream-japan-mode" content="auto">
+   Auto enables writes only for https://drpant.com.np and the inferred existing
+   GitHub /Info/ path on deepakrajpant.github.io. Other hosts/paths are READ-ONLY.
+   Set content="preview" to force read-only. Set content="live" only when you
+   intentionally want writes with dedicated test accounts after rules validation.
+   This prevents accidental UI writes; it is not a replacement for Firestore Rules.
+   Firebase Auth may still sign in/register; preview blocks Firestore writes.
+   Use an existing test account for a read-only preview. First-time profile or
+   agreement creation needs an intentionally write-enabled test environment.
+6) In Firebase Auth add the test host to Authorized domains when needed. Preserve
+   existing providers/config. Use HTTP localhost or HTTPS hosting, not file://.
+7) Open Admin → App & rewards. Save app rules/policy; review the new rules version
+   and re-acceptance checkbox. Import actual AI/Past sets with valid JSON. New sets
+   initially stay drafts. Use access and publication fields before saving.
+   Select AI, Past, new December or new October in the collection control.
+   All imported sets need all four sections. Complete bank size limit: 700 KB.
+   The byId catalog entries are written atomically with banks. Do not hand-edit
+   publication on only one side. Re-save any earlier draft-package extra sets
+   through this editor to create byId entries before students may read them.
+8) Keep gesture blocking off until actual devices are tested. Manual block controls
+   remain in Security; full thresholds/messages/windows are now there too.
+9) Test the dedicated buyer/referrer accounts, then explicitly activate referrals
+   in the updated admin UI. Apply code BEFORE submitting a premium payment request.
+   Confirm payment, then verify exactly two NPR 50 credits and one audit record.
+10) Test Android/iPhone audio, TTS, install flow and old-client compatibility. Only
+    then put the website files in the main repository. Use content="live" for the
+    actual live host if it differs from the inferred origins/paths. Keep the old
+    media directories (photos/, audio/) as appropriate; this package does not copy
+    all existing media. Their original remote base URLs remain unchanged.
+
+Rollback:
+• Restore the supplied old frontend as a unit (HTML/CSS/JS), but retain the additive
+  new rules so recorded v6 blocks/reward protections remain enforced. Do not erase
+  v6 data. Existing accounts, results and payment records are not rewritten.
+• Before frontend rollback stop new referral approvals in old admin clients and
+  audit already approved requests; old clients lack the reward transaction.
+• A rules rollback to the original rules would ignore v6 automatic restrictions.
+  Never silently do this. Resolve/safely preserve those restrictions with verified
+  admin actions and test compatibility before any intentional rules rollback.
+• New agreement/feedback/reward documents may remain as protected additive data.
+  New automatic restrictions still apply to old bank requests through new rules.
+• The service worker uses network-first versioned public shell files. Existing
+  clients may need reload; no Firebase/profile/questions/results/audio are cached
+  by this service worker. If a bank was split/edited, keep catalog and versioned
+  banks consistent; changing legacySplit alone is not a safe content rollback.
+
+No paid API, Cloud Functions, service account, custom server, payment transfer,
+scheduled background service, automatic production deployment or migration is
+included. Real Firebase access and mobile-device validation remain setup work.
+
+Additional schema / browser isolation notes
+------------------------------------------
+New appConfig documents: experience (rulesVersion, requiredRulesVersion, rules,
+messages, captureThresholds, captureMinutes, customRules, referralStartAt,
+sectionNames and categoryNames);
+aiTests, pastTests and officialExtras each have sets[] and a matching byId map.
+New bank paths: aiMockTests/{id}, pastQuestionBanks/{id}, officialExtraBanks/{id}.
+Each stores rows[], version, published and access; catalog byId is authoritative.
+IDs/number identities are retained in admin-only setIdentities and setNumbers.
+Deletion preserves these reservations; restoring the same identity advances its
+version, preventing an old answer review from matching different replacement data.
+
+User additions: agreements/current; extraResults/{attemptId}; and
+latestExtraOfficialResults/{setId}. Additional official rollups use
+leaderboardAdditional/{uid}, derived from a linked latest-result update, not a
+student-supplied arbitrary rank. Existing official result paths are unchanged.
+Moderation: studentFeedback (private) and publicReviews (minimal approved copy).
+Notifications: appNotifications with targetUid, active, title, message, startsAt,
+expiresAt, closeable and createdAt. referralAccounts, referralCodes and
+referralRewards preserve codes, locks, credit balances, request identity and audit.
+The new daily/custom security map lives inside securityActivity/{uid}.spark.
+
+accessProbes/{uid} and premiumProbes/{uid} are intentionally EMPTY read-only paths.
+Do not create documents there. A server read verifies current block/premium state
+using request.time even when allowed question data is in an in-memory cache.
+
+Unknown/test hosting paths use separate local/session storage namespaces, a
+separate Firebase Auth app name, and a scoped public-metadata IndexedDB name.
+The existing dj_device_v2 browser preference remains shared so existing premium
+browser bindings are not reset. Auth accounts and Firestore project/data remain
+the same; a named staging Auth instance simply keeps its session separate.
+Service-worker caches use the repository path and only delete old caches from
+that same scope. They do not purge another GitHub repository's caches.
+Production identities are inferred from the supplied media/hosting URLs. If your
+actual production host differs, explicitly enable live mode after validation and
+expect a first sign-in for its isolated Auth app; existing account UIDs/data remain.
+
+Optional local QA rerun (development tools only, not website dependencies):
+  node --check script.js
+  node --test tests/edge-cases.cjs
+  node tests/browser-smoke.cjs
+The browser harness uses installed Playwright (or the bundled runtime copy) and
+Microsoft Edge, serves fake Firebase data on localhost and blocks remote requests.
+It is not a Firestore emulator. Never substitute production credentials into it.

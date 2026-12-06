@@ -309,24 +309,6 @@
       ]
     },
     {
-      "collectionGroup": "leaderboardCombined",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "averagePercentage",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "setCount",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "totalTimeUsed",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "appNotifications",
       "queryScope": "COLLECTION",
       "fields": [
@@ -374,6 +356,61 @@
     {
       "collectionGroup": "resultReviews",
       "fieldPath": "sections",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "aiMockTests",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "pastQuestionBanks",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "officialExtraBanks",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "appConfig",
+      "fieldPath": "byId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "extraResults",
+      "fieldPath": "sections",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "latestExtraOfficialResults",
+      "fieldPath": "sections",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "securityActivity",
+      "fieldPath": "spark",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "events",
+      "fieldPath": "eventDetails",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "studentFeedback",
+      "fieldPath": "text",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "publicReviews",
+      "fieldPath": "text",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "appNotifications",
+      "fieldPath": "message",
       "indexes": []
     }
   ]

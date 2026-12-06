@@ -1,4 +1,16 @@
 {
-  "source": "User supplied Downloads files; unrelated workspace versions were not used as frontend base",
-  "sha256": "573251633f7e70352c231066bd0b8907b75d23008b38e837668698093af6808d"
+  "sources": [
+    {
+      "name": "script (17).js",
+      "sha256": "573251633f7e70352c231066bd0b8907b75d23008b38e837668698093af6808d"
+    },
+    {
+      "name": "style (22).css",
+      "sha256": "2457b14f9e7dc73f58df8ae90da0b2b1578d72c3847afe74e1f191b0942ad895"
+    },
+    {
+      "name": "index (22).html",
+      "sha256": "d275c2e00bcf6af543bf8c5fc9344dba52e85ce9af46dc40feb65960890e4878"
+    }
+  ]
 }

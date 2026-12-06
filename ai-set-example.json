@@ -1,15 +1,72 @@
 {
   "id": "ai_example",
   "idx": 1001,
-  "name": "AI Example — replace and expand before publishing",
+  "name": "AI Example Set",
   "duration": 60,
   "totalMarks": 250,
   "passMarks": 200,
+  "access": "premium",
   "isPublished": false,
   "rows": [
-    {"set":1,"section":"sv","question":"『水』の読み方はどれですか。","passage":"","image":"","audio":"","answer":"A","A":"みず","B":"ひ","C":"つち","D":"かぜ"},
-    {"set":1,"section":"ce","question":"朝、先生に会いました。何と言いますか。","passage":"","image":"","audio":"","answer":"B","A":"おやすみなさい","B":"おはようございます","C":"さようなら","D":"いただきます"},
-    {"set":1,"section":"lc","question":"図書館は何時に開きますか。","passage":"","image":"","audio":"tts:図書館は午前九時に開きます。","answer":"C","A":"午前七時","B":"午前八時","C":"午前九時","D":"午前十時"},
-    {"set":1,"section":"rc","question":"休みはいつですか。","passage":"<h3>お知らせ</h3><p>この店は<b>毎週月曜日</b>が休みです。火曜日から日曜日まで、午前十時から午後七時まで営業します。</p>","image":"","audio":"","answer":"A","A":"月曜日","B":"火曜日","C":"土曜日","D":"日曜日"}
+    {
+      "id": "e21ca9cd38914671a688c14b0fcdacbf",
+      "set": 1,
+      "section": "sv",
+      "question": "正しい答えを選んでください。",
+      "passage": "",
+      "image": "",
+      "audio": "",
+      "answer": "A",
+      "A": "日曜日",
+      "B": "月曜日",
+      "C": "火曜日",
+      "D": "",
+      "explanation": "今日は日曜日です。"
+    },
+    {
+      "id": "e854927ba0774b8da636d6727cc9f6bf",
+      "set": 1,
+      "section": "ce",
+      "question": "正しい答えを選んでください。",
+      "passage": "",
+      "image": "",
+      "audio": "",
+      "answer": "A",
+      "A": "日曜日",
+      "B": "月曜日",
+      "C": "火曜日",
+      "D": "",
+      "explanation": "今日は日曜日です。"
+    },
+    {
+      "id": "4cf0b342e7de4d63a318b04b01703f22",
+      "set": 1,
+      "section": "lc",
+      "question": "正しい答えを選んでください。",
+      "passage": "",
+      "image": "",
+      "audio": "tts:今日は何曜日ですか。",
+      "answer": "A",
+      "A": "日曜日",
+      "B": "月曜日",
+      "C": "火曜日",
+      "D": "",
+      "explanation": "今日は日曜日です。"
+    },
+    {
+      "id": "2205a23c9fdb45a0a587e466d01f0b12",
+      "set": 1,
+      "section": "rc",
+      "question": "正しい答えを選んでください。",
+      "passage": "<p>今日は日曜日です。</p>",
+      "image": "",
+      "audio": "",
+      "answer": "A",
+      "A": "日曜日",
+      "B": "月曜日",
+      "C": "火曜日",
+      "D": "",
+      "explanation": "今日は日曜日です。"
+    }
   ]
 }
