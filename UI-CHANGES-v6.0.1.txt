@@ -1,0 +1,20 @@
+Dream Japan v6.0.1 — requested UI corrections
+
+Replace these three complete files in the existing v6 website:
+  index.html
+  script.js
+  style.css
+
+1. Profile now shows a Share your success action immediately above Logout.
+   Rating, experience, consent and submission fields open only after clicking it.
+   The form opens in a dialog and keeps the existing secure feedback submission.
+2. Password visibility uses an icon-only eye/eye-slash toggle inside the right
+   edge of the password input. The input value, autofill and accessible labels
+   remain intact. The toggle has type=button and cannot submit the login form.
+
+HTML asset versions are bumped to 6.0.1. Firestore Rules and data schema are
+unchanged. No rule deployment or migration is needed for these two UI corrections.
+
+Checked: JavaScript syntax and the 23-check local headless Edge regression suite,
+with fake Firebase and speech/audio. Mobile screenshots were visually inspected.
+Real-device and real Firebase authorization status remains as in VERIFICATION.txt.

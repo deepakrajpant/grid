@@ -1,20 +1,20 @@
 {
-  "version": "6.2.0",
+  "version": "6.2.1",
   "files": [
     {
       "file": "index.html",
       "bytes": 2216,
-      "sha256": "ac7db4ca4eaa04144fb57bc3f4a0ce68c40b3f1a31be50c53c61ecf5dca53d9b"
+      "sha256": "bd45dcd69a19a8d0f62f68a9a2cb7d65a9cca3d29fce8f66ad42ba074c3dc558"
     },
     {
       "file": "style.css",
-      "bytes": 90767,
-      "sha256": "5875412bfe196f84411095511f6e6b078acbbe50be4fe58aa13cb752a9628e27"
+      "bytes": 91210,
+      "sha256": "f52e27534eba31be3d5f92262679298b12a1bbba1e0122e985b61615cb1fe28c"
     },
     {
       "file": "script.js",
-      "bytes": 356044,
-      "sha256": "4f01c239523a17c8ed25f84b8bcab2cf4b28dc970cae5f4b848da5f39e34eb9a"
+      "bytes": 356205,
+      "sha256": "6122cfb0fcd2e35c1649df4a224e7216bb3967bf3aab87ea86a13d82f4d15ed7"
     },
     {
       "file": "firestore.rules",
@@ -58,13 +58,13 @@
     },
     {
       "file": "icons/icon.svg",
-      "bytes": 246,
-      "sha256": "9d75f2ad80a7d2cf78adf06899dc4ff17e958e37f32afb86b0192148001eaf25"
+      "bytes": 484132,
+      "sha256": "ab70d755f93ba2ddaa5db2cff95364babc94bb97df0aae7f22e5a6bd6f65b78b"
     },
     {
       "file": "icons/icon-192.png",
-      "bytes": 3957,
-      "sha256": "75d1af5ea7f87b055255e1079746200a414a84556b9ef0c35537e91607043811"
+      "bytes": 63453,
+      "sha256": "820742cf5f947636d914758d49c1dd8edff549d55d50d0aa348185b2fff0f7a8"
     },
     {
       "file": "icons/icon-512.png",
