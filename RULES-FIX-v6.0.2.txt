@@ -1,0 +1,44 @@
+Dream Japan v6.0.2 — Firestore Rules repair
+
+The previous Rules generator interpreted literal dollar-apostrophe regex anchors
+as JavaScript replacement tokens. This corrupted three referral-code regexes and
+one official-set-ID regex. Division spacing also caused a Rules lexer error.
+All replacement operations now preserve literal replacement text.
+
+Official Firestore Emulator compilation exposed an additional runtime expression
+limit when all five custom security rules were active. Validation is now split
+across the summary, immutable event, and a linked atomic policy proof.
+
+REPLACE FILES
+1. Replace the ENTIRE Firebase Rules editor content with firestore.rules, publish.
+2. Publish script.js and index.html together immediately afterward, then reload.
+   Preserve your existing hosting mode setting if you intentionally changed it.
+   The corrected script adds a policyProof/current write in the SAME transaction
+   only when more than two custom conditions are configured. An older v6 script
+   cannot send these proofs. Avoid mixing these versions during active exams.
+   The original pre-v6 hourly report path remains supported.
+3. style.css is included unchanged; both recent UI corrections remain intact.
+
+No data migration, manual proof creation, new index, paid service, production
+write or credential change is required. Preserve other existing website files.
+The new path is securityActivity/{uid}/policyProof/current; owner writes must
+validate against the same immutable event, current summary and admin policy.
+Students cannot use it to reset or forge counters.
+
+VALIDATION
+Official local Firestore Emulator: full Rules compile and 41 allow/deny checks
+passed, including five custom conditions, same-window updates, forged/missing
+proof denial, capture 3/5/7 escalation, admin reset preserving counts, original
+and additional result/ranking writes, legacy hourly reports, private data,
+feedback publication and protected reward balances. See tests/
+firestore-emulator-results.json for the exact checked cases.
+Headless browser mocks and Node edge checks are separately documented.
+Production Firebase, actual phones, real audio and full live-client rollout
+were not tested or changed.
+
+ROLLBACK
+Keep backups of the currently deployed files. For a frontend rollback use the
+original pre-v6 client with these additive Rules, preserving new security data.
+Do not restore the broken v6/v6.0.1 Rules. Do not revert only the script to
+v6.0.1 while more than two custom conditions remain configured. Reverting
+Rules to pre-v6 would bypass recorded v6 restrictions; do not do that silently.

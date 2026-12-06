@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.0.1 — additive static / Firestore update
+   v6.0.2 — additive static / Firestore update
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -3928,6 +3928,7 @@ function securityFlush(session,force = false) {
     const next=sparkUpdate(old.data()?.spark||{},{...activity,id:report.id},{...EXPERIENCE_DEFAULTS,...policy.data()},session.uid,Date.now(),updatedAt,securityMs(user.data()?.securityResetAt)||0);
     transaction.set(report,{...activity,autoTier:0,dailyV2:true});
     transaction.set(summary,{...stats,spark:next},{merge:true});
+    if(Array.isArray(policy.data()?.customRules)&&policy.data().customRules.length>2)transaction.set(doc(summary,"policyProof","current"),{lastEvent:report.id,updatedAt,custom:{r2:next.custom.r2,r3:next.custom.r3,r4:next.custom.r4}});
   });
   session.inFlight = commit().then(() => {
     session.nextFlush = Date.now()+SECURITY_INTERVAL;

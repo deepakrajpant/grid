@@ -306,7 +306,7 @@ match /leaderboard/{uid} {
   match /aiMockTests/{id} { allow get: if admin() || extraBankOpen('aiTests',id); allow list, write: if admin(); }
   match /pastQuestionBanks/{id} { allow get: if admin() || extraBankOpen('pastTests',id); allow list, write: if admin(); }
   function securityEventPath(uid,id){return /databases/$(database)/documents/securityActivity/$(uid)/events/$(id);}
-  function securityCount(c,key){return c[key] is int && c[key] >= 0 && c[key] <= 80;}
+
   function securityReportValid(d){
    let c=d.counts;
    let keys=['login','logout','copy','paste','menu','imageSave','audioSave','shortcut','image','audio','rapid'];
@@ -315,10 +315,10 @@ match /leaderboard/{uid} {
     && d.device is string && (d.device == '' || d.device.matches('^[0-9a-fA-F]{64}$'))
     && d.eventDetails is string && d.eventDetails.size() >= 2 && d.eventDetails.size() <= 40000
     && c is map && c.keys().hasAll(keys) && c.keys().hasOnly(keys)
-    && securityCount(c,'login') && securityCount(c,'logout') && securityCount(c,'copy')
-    && securityCount(c,'paste') && securityCount(c,'menu') && securityCount(c,'imageSave')
-    && securityCount(c,'audioSave') && securityCount(c,'shortcut') && securityCount(c,'image')
-    && securityCount(c,'audio') && securityCount(c,'rapid') && c.login <= 1 && c.logout <= 1
+    && securityCountValue(c.login) && securityCountValue(c.logout) && securityCountValue(c.copy)
+    && securityCountValue(c.paste) && securityCountValue(c.menu) && securityCountValue(c.imageSave)
+    && securityCountValue(c.audioSave) && securityCountValue(c.shortcut) && securityCountValue(c.image)
+    && securityCountValue(c.audio) && securityCountValue(c.rapid) && c.login <= 1 && c.logout <= 1
     && d.get('captureSignals',0) is int && d.get('captureSignals',0) >= 0 && d.get('captureSignals',0) <= c.imageSave
     && d.get('autoTier',0) in [0,1,2,3] && d.get('dailyV2',false) is bool
     && d.severe == c.copy+c.shortcut+c.rapid
@@ -329,21 +329,7 @@ match /leaderboard/{uid} {
   }
   function securitySummaryValid(uid,old,d){
    let event=getAfter(securityEventPath(uid,d.lastEvent)).data;
-   let logout=event.counts.logout == 1;
-   return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','hourKey','hourPoints','hourStage','autoWarningAt','autoShortAt','autoLongAt','spark'])
-    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
-    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
-      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
-    && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious
-    && d.copyCount == old.get('copyCount',0)+event.counts.copy
-    && d.get('logoutAt',null) == (logout ? request.time : old.get('logoutAt',null))
-    && (event.suspicious > 0
-      ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe
-      : d.get('riskAt',null) == old.get('riskAt',null) && d.get('riskId',null) == old.get('riskId',null)
-        && d.get('riskPoints',0) == old.get('riskPoints',0) && d.get('riskSevere',0) == old.get('riskSevere',0))
-    && (event.get('dailyV2',false) == true
-      ? event.get('autoTier',0) == 0 && legacyAutoUntouched(old,d) && d.spark.lastEvent == d.lastEvent && sparkStateValid(uid,old.get('spark',{}),d.spark)
-      : d.get('spark',{}) == old.get('spark',{}) && (event.suspicious > 0 ? legacyHourlyValid(old,d,event) : event.get('autoTier',0) == 0 && legacyAutoUntouched(old,d)));
+   return event.get('dailyV2',false) == true ? securityV2SummaryValid(uid,old,d,event) : securityLegacySummaryValid(uid,old,d,event);
   }
   match /securitySettings/policy {
    allow get: if signedIn();
@@ -359,7 +345,8 @@ match /leaderboard/{uid} {
     allow list: if admin();
     allow create: if owner(uid) && id.size() == 20 && securityReportValid(request.resource.data)
      && getAfter(securityActivityPath(uid)).data.lastEvent == id
-     && getAfter(securityActivityPath(uid)).data.updatedAt == request.time;
+     && getAfter(securityActivityPath(uid)).data.updatedAt == request.time
+     && (request.resource.data.get('dailyV2',false) != true || securityCustomStateValid(uid,request.resource.data));
    }
   }
   match /users/{uid}/securityActions/{id} {
@@ -375,7 +362,7 @@ match /leaderboard/{uid} {
    let b=sparkGroupRank(uid,'leaderboardDecJan');
    let count=a.setCount+b.setCount;
    let points=math.round(a.averagePercentage*a.setCount)+math.round(b.averagePercentage*b.setCount);
-   let average=count>0 ? math.round(points*100.0/count)/100.0 : 0;
+   let average=count>0 ? math.round(points * 100.0 / count) / 100.0 : 0;
    return d.keys().hasOnly(['name','averagePercentage','setCount','totalTimeUsed','updatedAt'])
     && d.name is string && d.name.size() <= 80 && d.updatedAt == request.time
     && count > 0 && count <= 12 && d.setCount == count
@@ -400,72 +387,56 @@ match /leaderboard/{uid} {
     && sparkCustomOpen(a,'r3',reset) && sparkCustomOpen(a,'r4',reset);
   }
   function sparkPolicy(){let p=/databases/$(database)/documents/appConfig/experience;return exists(p)?get(p).data:{};}
-  function sparkSame(old,d,reset){return old.get('dayKey',-1) == d.dayKey;}
-  function sparkPrior(old,d,reset){return sparkSame(old,d,reset) ? old.get('captureStage',0) : 0;}
-  function sparkTier(n){let t=sparkPolicy().get('captureThresholds',[3,5,7]);return n >= t[2] ? 3 : n >= t[1] ? 2 : n >= t[0] ? 1 : 0;}
-  function sparkCount(old,d,event,key,reset){
-   let prior=sparkSame(old,d,reset) ? old.get('counts',{}).get(key,0) : 0;
-   let delta=key == 'capture' ? event.get('captureSignals',0) : event.counts[key];
-   return d.counts[key] is int && d.counts[key] == prior+delta;
-  }
-  function sparkCaptureTrigger(old,d,event,p,reset){return p.get('captureAutoBlock',false) == true && event.get('captureSignals',0) > 0 && sparkTier(d.counts.capture) > sparkPrior(old,d,reset);}
-  function sparkCaptureValid(old,d,event,p,reset){
-   let trigger=sparkCaptureTrigger(old,d,event,p,reset);
-   let tier=sparkTier(d.counts.capture);
-   return d.captureStage == (trigger ? tier : sparkPrior(old,d,reset))
-    && d.cap1At == (trigger && tier == 1 ? request.time : old.get('cap1At',null))
-    && d.cap2At == (trigger && tier == 2 ? request.time : old.get('cap2At',null))
-    && d.cap3At == (trigger && tier == 3 ? request.time : old.get('cap3At',null))
-    && d.cap1Minutes == (trigger && tier == 1 ? p.get('captureMinutes',[60,720,1440])[0] : old.get('cap1Minutes',60))
-    && d.cap2Minutes == (trigger && tier == 2 ? p.get('captureMinutes',[60,720,1440])[1] : old.get('cap2Minutes',720))
-    && d.cap3Minutes == (trigger && tier == 3 ? p.get('captureMinutes',[60,720,1440])[2] : old.get('cap3Minutes',1440))
-    && d.captureReason == (trigger ? p.get('captureReason','Repeated possible screenshot signals were observed. Please follow the app rules.') : old.get('captureReason',''));
-  }
-  function sparkCustomEligible(r,ctx){
-   return r.get('enabled',true) != false && r.get('targetUid','') in ['all',ctx.uid]
-    && r.get('event','') in ['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login']
-    && r.get('id','') is string && r.get('id','').size() > 0
-    && r.get('threshold',0) is int && r.get('threshold',0) > 0
-    && ctx.counts.get(r.event,0) >= r.threshold
-    && r.get('action','') in ['warning','temporary','permanent']
-    && r.get('message','') is string
-    && (r.action != 'temporary' || (r.get('minutes',0) is int && r.minutes >= 1 && r.minutes <= 525600));
-  }
-  function sparkCustomStronger(prev,r,reset){
-   let at=prev.get('at',timestamp.date(2000,1,1));
-   return at > reset && (prev.get('action','') == 'permanent'
-    || (prev.get('action','') == 'temporary' && at+duration.value(prev.minutes,'m') > request.time+duration.value(r.action == 'temporary' ? r.minutes : 0,'m')));
-  }
-  function sparkCustomValid(p,index,key,old,d,ctx){
-   let rules=p.get('customRules',[]);
-   let r=rules.size() > index ? rules[index] : {};
-   let prev=old.get('custom',{}).get(key,{});
-   return r.size() == 0 ? d.custom[key] == prev : customWindowValid(r,prev,d.custom[key],ctx,d.dayKey);
-  }
-  function sparkWarningValid(old,d,event,p){
-   let warn=p.get('captureAutoWarn',true) == true && event.get('captureSignals',0) > 0;
-   return d.warningAt == (warn ? request.time : old.get('warningAt',null))
-    && d.warningMessage == (warn ? p.get('warningMessage','Please do not screenshot, copy or share test questions.') : old.get('warningMessage',''));
-  }
-  function sparkStateValid(uid,old,d){
-   let event=getAfter(securityEventPath(uid,d.lastEvent)).data;
+
+
+
+
+
+
+
+
+
+
+  function sparkStateValid(uid,old,d,event){
    let p=sparkPolicy();
    let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
-   let ctx={'uid':uid,'counts':d.counts,'reset':reset,'event':event};
-   return d.keys().hasOnly(['dayKey','counts','captureStage','lastEvent','updatedAt','cap1At','cap2At','cap3At','cap1Minutes','cap2Minutes','cap3Minutes','captureReason','warningAt','warningMessage','custom'])
-    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
-    && d.dayKey is int && d.dayKey*86400000 <= request.time.toMillis()+20700000
-    && (d.dayKey+1)*86400000 > request.time.toMillis()+20700000
-    && d.counts is map && d.counts.keys().hasAll(['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'])
-    && d.counts.keys().hasOnly(['copy','shortcut','rapid','menu','imageSave','audioSave','paste','capture','login'])
-    && sparkCount(old,d,event,'copy',reset) && sparkCount(old,d,event,'shortcut',reset) && sparkCount(old,d,event,'rapid',reset)
-    && sparkCount(old,d,event,'menu',reset) && sparkCount(old,d,event,'imageSave',reset) && sparkCount(old,d,event,'audioSave',reset)
-    && sparkCount(old,d,event,'paste',reset) && sparkCount(old,d,event,'capture',reset) && sparkCount(old,d,event,'login',reset)
-    && sparkCaptureValid(old,d,event,p,reset) && sparkWarningValid(old,d,event,p)
-    && d.custom is map && d.custom.keys().hasAll(['r0','r1','r2','r3','r4']) && d.custom.keys().hasOnly(['r0','r1','r2','r3','r4'])
-    && sparkCustomValid(p,0,'r0',old,d,ctx) && sparkCustomValid(p,1,'r1',old,d,ctx)
-    && sparkCustomValid(p,2,'r2',old,d,ctx) && sparkCustomValid(p,3,'r3',old,d,ctx) && sparkCustomValid(p,4,'r4',old,d,ctx);
+   let prior=old.get('dayKey',-1) == d.dayKey ? old.get('counts',{}) : null;
+   let rules=p.get('customRules',[]);
+   let previous=old.get('custom',{});
+   let thresholds=p.get('captureThresholds',[3,5,7]);
+   let tier=d.counts.capture>=thresholds[2]?3:d.counts.capture>=thresholds[1]?2:d.counts.capture>=thresholds[0]?1:0;
+   let priorStage=old.get('dayKey',-1) == d.dayKey?old.get('captureStage',0):0;
+   let block=p.get('captureAutoBlock',false) == true && event.get('captureSignals',0)>0 && tier>priorStage;
+   let warn=p.get('captureAutoWarn',true) == true && event.get('captureSignals',0)>0;
+   return d.dayKey is int && d.dayKey*86400000<=request.time.toMillis()+20700000 && (d.dayKey+1)*86400000>request.time.toMillis()+20700000
+    && d == {
+     'dayKey':d.dayKey,'lastEvent':d.lastEvent,'updatedAt':request.time,
+     'counts':prior == null ? {'copy':event.counts.copy,'shortcut':event.counts.shortcut,'rapid':event.counts.rapid,
+      'menu':event.counts.menu,'imageSave':event.counts.imageSave,'audioSave':event.counts.audioSave,
+      'paste':event.counts.paste,'capture':event.get('captureSignals',0),'login':event.counts.login}
+      : {'copy':prior.get('copy',0)+event.counts.copy,'shortcut':prior.get('shortcut',0)+event.counts.shortcut,
+      'rapid':prior.get('rapid',0)+event.counts.rapid,'menu':prior.get('menu',0)+event.counts.menu,
+      'imageSave':prior.get('imageSave',0)+event.counts.imageSave,'audioSave':prior.get('audioSave',0)+event.counts.audioSave,
+      'paste':prior.get('paste',0)+event.counts.paste,'capture':prior.get('capture',0)+event.get('captureSignals',0),'login':prior.get('login',0)+event.counts.login},
+     'captureStage':block?tier:priorStage,
+     'cap1At':block && tier == 1?request.time:old.get('cap1At',null),
+     'cap2At':block && tier == 2?request.time:old.get('cap2At',null),
+     'cap3At':block && tier == 3?request.time:old.get('cap3At',null),
+     'cap1Minutes':block && tier == 1?p.get('captureMinutes',[60,720,1440])[0]:old.get('cap1Minutes',60),
+     'cap2Minutes':block && tier == 2?p.get('captureMinutes',[60,720,1440])[1]:old.get('cap2Minutes',720),
+     'cap3Minutes':block && tier == 3?p.get('captureMinutes',[60,720,1440])[2]:old.get('cap3Minutes',1440),
+     'captureReason':block?p.get('captureReason','Repeated possible screenshot signals were observed. Please follow the app rules.'):old.get('captureReason',''),
+     'warningAt':warn?request.time:old.get('warningAt',null),
+     'warningMessage':warn?p.get('warningMessage','Please do not screenshot, copy or share test questions.'):old.get('warningMessage',''),
+     // Summary validates slots 0–1. The linked event requires an atomic proof
+     // for slots 2–4 when three or more custom conditions are configured.
+     'custom':{
+      'r0':rules.size()>0?sparkExpectedCustom(rules[0],previous.get('r0',{}),uid,event,reset,d.dayKey):previous.get('r0',{}),
+      'r1':rules.size()>1?sparkExpectedCustom(rules[1],previous.get('r1',{}),uid,event,reset,d.dayKey):previous.get('r1',{}),
+      'r2':d.custom.r2,'r3':d.custom.r3,'r4':d.custom.r4}
+    };
   }
+
   function referralAccount(uid){return /databases/$(database)/documents/referralAccounts/$(uid);}
   function referralCodePath(code){return /databases/$(database)/documents/referralCodes/$(code);}
   function referralBuyerOpen(uid){let u=get(/databases/$(database)/documents/users/$(uid)).data;return u.premium == null && u.get('premiumEverActivated',false) != true;}
@@ -473,10 +444,7 @@ match /leaderboard/{uid} {
    allow get: if owner(uid) || admin(); allow list: if admin();
    allow create: if admin() || (owner(uid) && activeAccount()
     && request.resource.data.keys().hasOnly(['code','balance','appliedCode','referredBy','appliedAt','firstPremiumAt','locked','createdAt'])
-    && request.resource.data.code is string && request.resource.data.code.matches('^DJ-[0-9]{12}
- }
-}
-)
+    && request.resource.data.code is string && request.resource.data.code.matches('^DJ-[0-9]{12}$')
     && request.resource.data.balance == 0 && request.resource.data.appliedCode == '' && request.resource.data.referredBy == '' && request.resource.data.appliedAt == null
     && request.resource.data.createdAt == request.time
     && request.resource.data.locked == !referralBuyerOpen(uid)
@@ -484,20 +452,14 @@ match /leaderboard/{uid} {
     && getAfter(referralCodePath(request.resource.data.code)).data.uid == uid);
    allow update: if admin() || (owner(uid) && activeAccount() && referralBuyerOpen(uid) && resource.data.firstPremiumAt == null && resource.data.locked == false
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appliedCode','referredBy','appliedAt'])
-    && request.resource.data.appliedCode is string && request.resource.data.appliedCode.matches('^DJ-[0-9]{12}
- }
-}
-)
+    && request.resource.data.appliedCode is string && request.resource.data.appliedCode.matches('^DJ-[0-9]{12}$')
     && request.resource.data.referredBy != uid
     && get(referralCodePath(request.resource.data.appliedCode)).data.uid == request.resource.data.referredBy
     && request.resource.data.appliedAt == request.time);
   }
   match /referralCodes/{code} {
    allow get: if signedIn(); allow list: if admin();
-   allow create: if admin() || (signedIn() && code.matches('^DJ-[0-9]{12}
- }
-}
-)
+   allow create: if admin() || (signedIn() && code.matches('^DJ-[0-9]{12}$')
     && request.resource.data.keys().hasOnly(['uid','createdAt']) && request.resource.data.uid == request.auth.uid
     && request.resource.data.createdAt == request.time && !exists(referralAccount(request.auth.uid))
     && getAfter(referralAccount(request.auth.uid)).data.code == code);
@@ -508,6 +470,32 @@ match /leaderboard/{uid} {
    return d.get('hourKey',null) == old.get('hourKey',null) && d.get('hourPoints',0) == old.get('hourPoints',0)
     && d.get('hourStage',0) == old.get('hourStage',0) && d.get('autoWarningAt',null) == old.get('autoWarningAt',null)
     && d.get('autoShortAt',null) == old.get('autoShortAt',null) && d.get('autoLongAt',null) == old.get('autoLongAt',null);
+  }
+  function securityV2SummaryValid(uid,old,d,event){
+   let changes=d.diff(old).affectedKeys();
+   let logout=event.counts.logout == 1;
+   return changes.hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','spark'])
+    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time && event.get('autoTier',0) == 0
+    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
+      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
+    && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious && d.copyCount == old.get('copyCount',0)+event.counts.copy
+    && (logout ? d.logoutAt == request.time : !changes.hasAny(['logoutAt']))
+    && (event.suspicious > 0 ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe
+      : !changes.hasAny(['riskAt','riskId','riskPoints','riskSevere']))
+    && d.spark.lastEvent == d.lastEvent && sparkStateValid(uid,old.get('spark',{}),d.spark,event);
+  }
+  function securityLegacySummaryValid(uid,old,d,event){
+   let logout=event.counts.logout == 1;
+   return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','hourKey','hourPoints','hourStage','autoWarningAt','autoShortAt','autoLongAt','spark'])
+    && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
+    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
+      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
+    && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious && d.copyCount == old.get('copyCount',0)+event.counts.copy
+    && d.get('logoutAt',null) == (logout ? request.time : old.get('logoutAt',null))
+    && (event.suspicious > 0 ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe
+      : d.get('riskAt',null) == old.get('riskAt',null) && d.get('riskId',null) == old.get('riskId',null)
+        && d.get('riskPoints',0) == old.get('riskPoints',0) && d.get('riskSevere',0) == old.get('riskSevere',0))
+    && d.get('spark',{}) == old.get('spark',{}) && (event.suspicious > 0 ? legacyHourlyValid(old,d,event) : event.get('autoTier',0) == 0 && legacyAutoUntouched(old,d));
   }
   function legacyHourlyValid(old,d,event){
    let path=/databases/$(database)/documents/securitySettings/policy;
@@ -533,34 +521,64 @@ match /leaderboard/{uid} {
    return signedIn() && meta.get('isPublished',false) == true && resource.data.version == meta.get('version',-1)
     && (meta.get('access','premium') == 'free'?activeAccount():paid());
   }
-  function customBucket(r){return math.floor((request.time.toMillis()+20700000)/(r.get('windowMinutes',1440)*60000));}
-  function customDelta(r,event){return r.event == 'capture'?event.get('captureSignals',0):event.counts.get(r.event,0);}
-  function customCount(r,prev,event){return (prev.get('counterId','') == r.id && prev.get('windowKey',-1) == customBucket(r)?prev.get('count',0):0)+customDelta(r,event);}
-  function customTrigger(r,prev,ctx){
-   return r.get('enabled',true) != false && r.targetUid in ['all',ctx.uid]
-    && customCount(r,prev,ctx.event)>=r.threshold && customDelta(r,ctx.event)>0
-    && prev.get('firedKey',[]) != [r.id,customBucket(r)];
-  }
+
+
+
+
   function customKeepStronger(prev,r,reset){
-   let at=prev.get('at',timestamp.date(2000,1,1));
-   return at>reset && (prev.get('action','') == 'permanent'
-    || (prev.get('action','') == 'temporary' && r.action != 'permanent' && at+duration.value(prev.minutes,'m') > request.time+duration.value(r.action == 'temporary'?r.minutes:0,'m')));
+   let action=prev.get('action','');
+   return (action == 'permanent' || (action == 'temporary' && r.action != 'permanent'
+      && prev.at+duration.value(prev.minutes,'m') > request.time+duration.value(r.action == 'temporary'?r.minutes:0,'m')))
+    && prev.at>reset;
   }
-  function customDecisionValid(r,prev,next,ctx,day,trigger,bucket){
-   return trigger && !customKeepStronger(prev,r,ctx.reset)
-    ? next == {'id':r.id,'dayKey':day,'action':r.action,'minutes':r.action == 'temporary'?r.minutes:0,'message':r.message,'at':request.time,
-      'counterId':r.id,'windowKey':bucket,'count':next.count,'firedKey':[r.id,bucket]}
-    : next.diff(prev).affectedKeys().hasOnly(['counterId','windowKey','count','firedKey']);
-  }
-  function customWindowValid(r,prev,next,ctx,day){
-   let bucket=customBucket(r);
-   let delta=customDelta(r,ctx.event);
+  function sparkExpectedCustom(r,prev,uid,event,reset,day){
+   let bucket=int(math.floor((request.time.toMillis()+20700000) / (r.get('windowMinutes',1440)*60000)));
+   let delta=r.event == 'capture'?event.get('captureSignals',0):event.counts.get(r.event,0);
    let count=(prev.get('counterId','') == r.id && prev.get('windowKey',-1) == bucket?prev.get('count',0):0)+delta;
-   let trigger=r.get('enabled',true) != false && r.targetUid in ['all',ctx.uid] && count>=r.threshold && delta>0 && prev.get('firedKey',[]) != [r.id,bucket];
-   return next.counterId == r.id && next.windowKey == bucket && next.count == count
-    && next.firedKey == (trigger?[r.id,bucket]:prev.get('firedKey',[]))
-    && customDecisionValid(r,prev,next,ctx,day,trigger,bucket);
+   let key=[r.id,bucket];
+   let trigger=r.get('enabled',true) != false && r.targetUid in ['all',uid] && count>=r.threshold && delta>0 && prev.get('firedKey',[]) != key;
+   return trigger && !customKeepStronger(prev,r,reset)
+    ? {'id':r.id,'dayKey':day,'action':r.action,'minutes':r.action == 'temporary'?r.minutes:0,'message':r.message,'at':request.time,
+       'counterId':r.id,'windowKey':bucket,'count':count,'firedKey':key}
+    : prev.get('at',null) != null
+     ? {'id':prev.id,'dayKey':prev.dayKey,'action':prev.action,'minutes':prev.minutes,'message':prev.message,'at':prev.at,
+        'counterId':r.id,'windowKey':bucket,'count':count,'firedKey':trigger?key:prev.get('firedKey',[])}
+     : {'counterId':r.id,'windowKey':bucket,'count':count,'firedKey':trigger?key:prev.get('firedKey',[])};
   }
+  function securityCustomStateValid(uid,event){
+   let path=securityActivityPath(uid);
+   let next=getAfter(path).data.spark;
+   let previous=exists(path)?get(path).data.get('spark',{}).get('custom',{}):{};
+   let rules=sparkPolicy().get('customRules',[]);
+   let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
+   return rules.size()>2 ? securityProofLinked(uid,next) : next.custom.r2 == previous.get('r2',{}) && next.custom.r3 == previous.get('r3',{}) && next.custom.r4 == previous.get('r4',{});
+  }
+  function securityProofLinked(uid,next){
+   let proof=getAfter(/databases/$(database)/documents/securityActivity/$(uid)/policyProof/current).data;
+   return proof.lastEvent == next.lastEvent && proof.updatedAt == request.time
+    && proof.custom == {'r2':next.custom.r2,'r3':next.custom.r3,'r4':next.custom.r4};
+  }
+  function securityProofValid(uid,proof){
+   let path=securityActivityPath(uid);
+   let next=getAfter(path).data;
+   let event=getAfter(securityEventPath(uid,proof.lastEvent)).data;
+   let previous=exists(path)?get(path).data.get('spark',{}).get('custom',{}):{};
+   let rules=sparkPolicy().get('customRules',[]);
+   let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
+   return rules.size()>2 && proof.keys().hasOnly(['lastEvent','updatedAt','custom']) && proof.updatedAt == request.time
+    && next.lastEvent == proof.lastEvent && next.updatedAt == request.time && event.createdAt == request.time && event.get('dailyV2',false) == true
+    && proof.custom == {
+     'r2':sparkExpectedCustom(rules[2],previous.get('r2',{}),uid,event,reset,next.spark.dayKey),
+     'r3':rules.size()>3?sparkExpectedCustom(rules[3],previous.get('r3',{}),uid,event,reset,next.spark.dayKey):previous.get('r3',{}),
+     'r4':rules.size()>4?sparkExpectedCustom(rules[4],previous.get('r4',{}),uid,event,reset,next.spark.dayKey):previous.get('r4',{})};
+  }
+  match /securityActivity/{uid}/policyProof/current {
+   allow get: if owner(uid) || admin();
+   allow create,update: if owner(uid) && securityProofValid(uid,request.resource.data);
+  }
+  function securityCountValue(value){return value is int && value>=0 && value<=80;}
+
+
   match /publicReviews/{id} {
    allow read: if true;
    allow create,update: if admin() && request.resource.data.keys().hasOnly(['name','text','rating','publishedAt'])
@@ -611,14 +629,11 @@ match /leaderboard/{uid} {
    let points=old.get('totalPercentage',0)+after.percentage-before.percentage;
    let totalTime=old.get('totalTimeUsed',0)+after.timeUsed-before.timeUsed;
    return d.keys().hasOnly(['name','setCount','totalPercentage','totalTimeUsed','averagePercentage','lastSetId','updatedAt'])
-    && d.name is string && d.name.size()<=80 && d.lastSetId is string && d.lastSetId.matches('^official_[a-zA-Z0-9_-]{1,60}
- }
-}
-)
+    && d.name is string && d.name.size()<=80 && d.lastSetId is string && d.lastSetId.matches('^official_[a-zA-Z0-9_-]{1,60}$')
     && d.setCount == count && count>0 && d.totalPercentage == points && points>=0 && points<=count*100
     && d.totalTimeUsed == totalTime && totalTime>=0
-    && d.averagePercentage is number && d.averagePercentage>=math.round(points*100.0/count)/100.0-0.000001
-    && d.averagePercentage<=math.round(points*100.0/count)/100.0+0.000001
+    && d.averagePercentage is number && d.averagePercentage>=math.round(points * 100.0 / count) / 100.0-0.000001
+    && d.averagePercentage<=math.round(points * 100.0 / count) / 100.0+0.000001
     && d.updatedAt == request.time && after.savedAt == request.time && after.source == 'official' && after.sourceId == d.lastSetId;
   }
   match /officialExtraBanks/{id} {allow get: if admin() || extraBankOpen('officialExtras',id); allow list,write: if admin();}
