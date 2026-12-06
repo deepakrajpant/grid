@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.0.0 — additive static / Firestore update
+   v6.0.1 — additive static / Firestore update
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -1268,6 +1268,7 @@ function actionIcon(name) {
     leaderboard: '<path d="M8 21h8M12 17v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/>',
     premium: '<path d="m3 7 5 5 4-7 4 7 5-5-2 12H5z"/>',
     logout: '<path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/>',
+    feedback: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"/>',
     history: '<path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7m2-5v5l3 2"/>',
     support: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><path d="M8 9.5c.5 2.5 2 4 4.5 4.5l1-1 2 1c-.3 1-1 1.5-2 1.5-3.5 0-6.5-3-6.5-6.5 0-1 .5-1.7 1.5-2l1 2-1 1Z"/>'
   };
@@ -1275,7 +1276,7 @@ function actionIcon(name) {
 }
 
 function profileAction(name, label, detail = "") {
-  const action = name === "logout" ? 'id="logoutBtn"' : name === "support" ? 'id="supportBtn"' : `data-go="${name}"`;
+  const action = name === "feedback" ? 'id="shareSuccessBtn"' : name === "logout" ? 'id="logoutBtn"' : name === "support" ? 'id="supportBtn"' : `data-go="${name}"`;
   return `<button type="button" class="profile-action profile-action-${name}" ${action}>
     <span class="profile-action-icon">${actionIcon(name)}</span>
     <strong>${label}</strong>${detail ? `<span class="profile-action-detail">${detail}</span>` : ""}
@@ -1320,6 +1321,7 @@ function renderProfile() {
       ${profileAction("leaderboard", "Leaderboard")}
       ${profileAction("premium", "View Premium Plans")}
       ${profileAction("support", "WhatsApp Support", "Chat with us")}
+      ${profileAction("feedback", "Share your success")}
       ${profileAction("logout", "Logout")}
     </div>
   </div>${bottomNavHTML("profile")}`;
@@ -4756,9 +4758,8 @@ function stopJapaneseSpeech(){const t=ttsPlayback;ttsPlayback=null;if(t){clearTi
 if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.addEventListener('voiceschanged',()=>speechSynthesis.getVoices());}
 function mountFeedback(){if(state.screen!=='home')return;const main=document.querySelector('.home-main');if(!main)return;let host=$('djFeedback');if(!host){host=document.createElement('section');host.id='djFeedback';main.append(host);}host.innerHTML='<div class="home-section-title"><h3>Student experiences</h3></div><div class="dj-feedback-grid">'+((experienceSession?.reviews||[]).map(r=>'<article class="card"><p class="dj-stars" aria-label="'+Math.min(5,Math.max(1,Number(r.rating)||1))+' out of 5 stars">'+'★'.repeat(Math.min(5,Math.max(1,Number(r.rating)||1)))+'</p><p>'+esc(r.text)+'</p><strong>'+esc(r.name)+'</strong></article>').join('')||'<p class="muted">Student experiences will appear here.</p>')+'</div>';}
 function mountNotifications(){const session=experienceSession;if(!session||!state.user)return;let host=$('djNotifications');if(!host){host=document.createElement('aside');host.id='djNotifications';host.className='dj-notifications';host.setAttribute('aria-live','polite');document.body.append(host);}host.hidden=['exam','practice'].includes(state.screen);const now=Date.now();const rows=session.notifications.filter(n=>n.active!==false&&(!n.expiresAt||securityMs(n.expiresAt)>now)&&(!n.startsAt||securityMs(n.startsAt)<=now)).sort((a,b)=>securityMs(b.createdAt)-securityMs(a.createdAt)).filter(n=>{try{return !djLocalStorage.getItem('dj_notice_'+session.uid+'_'+n.id);}catch{return true;}}).slice(0,3);host.innerHTML=rows.map(n=>'<div class="card dj-notice"><strong>'+esc(n.title)+'</strong><p>'+esc(n.message)+'</p>'+(n.closeable!==false?'<button type="button" aria-label="Dismiss notification" data-dismiss-notice="'+esc(n.id)+'">×</button>':'')+'</div>').join('');host.querySelectorAll('[data-dismiss-notice]').forEach(b=>b.onclick=()=>{try{djLocalStorage.setItem('dj_notice_'+session.uid+'_'+b.dataset.dismissNotice,'1');}catch{}b.closest('.dj-notice').remove();});}
-function profileExperienceHTML(){return '<section class="card mt-2"><h3>Refer a friend</h3><p id="referralStatus" class="muted">Loading…</p><div id="referralActions"></div></section><section class="card mt-2"><h3>Share your success</h3><label>Rating<select id="feedbackRating" class="input">'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+' stars</option>').join('')+'</select></label><label>Your experience<textarea id="feedbackText" class="input" maxlength="2000" rows="4"></textarea></label><label class="dj-check"><input type="checkbox" id="feedbackPassed"> I passed my exam and consent to sharing my name and experience.</label><button class="btn btn-primary" id="submitFeedback">Submit feedback</button></section><section class="card mt-2"><h3>Other test results</h3><div id="extraResultHistory">Loading…</div></section>';}
+function profileExperienceHTML(){return '<section class="card mt-2"><h3>Refer a friend</h3><p id="referralStatus" class="muted">Loading…</p><div id="referralActions"></div></section><section class="card mt-2"><h3>Other test results</h3><div id="extraResultHistory">Loading…</div></section>';}
 async function mountProfileExperience(){const s=experienceSession;if(!s||$('djProfileExperience'))return;const profile=document.querySelector('.profile-actions');if(!profile)return;const host=document.createElement('div');host.id='djProfileExperience';host.innerHTML=profileExperienceHTML();profile.before(host);
- $('submitFeedback').onclick=async()=>{const text=$('feedbackText').value.trim();if(text.length<10||!$('feedbackPassed').checked)return toast('Write at least 10 characters and confirm your consent.','warn');const b=$('submitFeedback');b.disabled=true;try{await setDoc(doc(db,'studentFeedback',s.uid),{uid:s.uid,name:String(state.profile.name||'Student').slice(0,80),text,rating:Number($('feedbackRating').value),passed:true,status:'pending',updatedAt:serverTimestamp()});toast('Thank you. Your feedback was submitted.','ok');}catch(e){toast(e.message,'err');}finally{b.disabled=false;}};
  const jobs=await Promise.allSettled([experienceCall('ensureReferral'),getDocs(query(collection(db,'users',s.uid,'extraResults'),orderBy('savedAt','desc'),limit(10)))]);if(experienceSession!==s||!host.isConnected)return;
  if(jobs[0].status==='fulfilled'){s.referral=jobs[0].value;drawReferral();}else $('referralStatus').textContent='Referral unavailable. Reopen Profile to retry.';
  if(jobs[1].status==='fulfilled'){const docs=jobs[1].value.docs;$('extraResultHistory').innerHTML=docs.map(d=>'<button class="btn btn-ghost btn-block" data-extra-result="'+esc(d.id)+'">'+esc(d.data().setName)+' · '+Number(d.data().percentage)+'%</button>').join('')||'<p class="muted">No attempts yet.</p>';host.querySelectorAll('[data-extra-result]').forEach(b=>b.onclick=()=>{saveResult(docs.find(d=>d.id===b.dataset.extraResult).data());navigate('result');});}else $('extraResultHistory').textContent='Unable to load results. Reopen Profile to retry.';
@@ -4766,7 +4767,7 @@ async function mountProfileExperience(){const s=experienceSession;if(!s||$('djPr
 function drawReferral(){const r=experienceSession.referral;$('referralStatus').textContent='Your code: '+r.code+' · Reward credit: NPR '+(r.balance||0)+(r.locked?' · Referral code locked after first premium purchase.':'');$('referralActions').innerHTML='<button class="btn btn-primary" id="shareReferral">Share code</button>'+(r.locked?'<p class="muted mt-2">Applied code: '+esc(r.appliedCode||'None')+'</p>':'<label class="mt-2">Friend’s code<input class="input" id="friendCode" value="'+esc(r.appliedCode||'')+'" maxlength="32"></label><button class="btn btn-ghost" id="saveReferral">Save before premium purchase</button>');if(!experienceConfig.referralStartAt){$('referralStatus').textContent+=' · Rewards are not active yet.';$('shareReferral').disabled=true;}
  $('shareReferral').onclick=async()=>{const text=experienceConfig.referralMessage.replaceAll('{code}',r.code)+(experienceConfig.referralMessage.includes('{code}')?'':'\nReferral code: '+r.code)+'\n'+location.href.split('#')[0];if(navigator.share){try{await navigator.share({title:'Dream Japan',text});}catch(e){if(e.name!=='AbortError')await copyText(text);}}else await copyText(text);};if($('saveReferral'))$('saveReferral').onclick=async()=>{try{await experienceCall('applyReferral',{code:$('friendCode').value.trim().toUpperCase()});experienceSession.referral=await experienceCall('ensureReferral');drawReferral();toast('Referral saved','ok');}catch(e){toast(e.message,'err');}};}
 function experienceAfterRender(){
- document.querySelectorAll('input[type="password"]').forEach(input=>{const b=document.createElement('button');b.type='button';b.className='dj-password-toggle';b.dataset.passwordToggle='1';const set=show=>{input.type=show?'text':'password';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(show?'<path d="m3 3 18 18"/>':'')+'</svg><span>'+(show?'Hide password':'Show password')+'</span>';b.setAttribute('aria-label',show?'Hide password':'Show password');b.setAttribute('aria-pressed',String(show));};b.setAttribute('aria-controls',input.id);input.autocomplete=input.id==='loginPass'?'current-password':'new-password';set(false);input.after(b);b.onclick=()=>set(input.type==='password');});
+ bindPasswordToggles();if($('shareSuccessBtn'))$('shareSuccessBtn').onclick=openSuccessFeedback;
  document.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>navigate('sets',{group:b.dataset.series}));if($('startRandomMock'))$('startRandomMock').onclick=startRandomMock;
  if(state.screen==='past-sets'){void loadPastList();if($('retryPastList'))$('retryPastList').onclick=()=>{experienceSession.pastLoaded=false;void loadPastList(true);};document.querySelectorAll('[data-past-start]').forEach(b=>b.onclick=()=>startPastMock(b.dataset.pastStart));}
  if(state.user&&state.profile)void loadExperienceSession();if(state.screen==='ai-tests'){void loadAIList();if($('retryAIList'))$('retryAIList').onclick=()=>{experienceSession.aiLoaded=false;void loadAIList(true);};}
@@ -4946,3 +4947,22 @@ async function addDoc(...args){requireWritableDeployment();return firebase_addDo
 async function deleteDoc(...args){requireWritableDeployment();return firebase_deleteDoc(...args);}
 function writeBatch(...args){const batch=firebase_writeBatch(...args),commit=batch.commit.bind(batch);batch.commit=async(...options)=>{requireWritableDeployment();return commit(...options);};return batch;}
 function runTransaction(database,callback,...options){return firebase_runTransaction(database,tx=>callback({get:tx.get.bind(tx),set:(...a)=>{requireWritableDeployment();return tx.set(...a);},update:(...a)=>{requireWritableDeployment();return tx.update(...a);},delete:(...a)=>{requireWritableDeployment();return tx.delete(...a);}}),...options);}
+
+function openSuccessFeedback(){
+ const session=experienceSession;if(!session||session.uid!==state.user?.uid)return;
+ modal('Share your success','<form id="feedbackForm" class="dj-feedback-form"><label for="feedbackRating">Rating</label><select id="feedbackRating" class="input">'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+(n===1?' star':' stars')+'</option>').join('')+'</select><label for="feedbackText">Your experience</label><textarea id="feedbackText" class="input" maxlength="2000" rows="4" required></textarea><label class="dj-check"><input type="checkbox" id="feedbackPassed" required> <span>I passed my exam and consent to sharing my name and experience.</span></label><button type="submit" class="btn btn-primary btn-block" id="submitFeedback">Submit feedback</button></form>',[{label:'Close',cls:'btn-ghost'}]);
+ $('feedbackForm').onsubmit=async event=>{event.preventDefault();if(state.user?.uid!==session.uid){closeModal();return;}const text=$('feedbackText').value.trim();if(text.length<10||!$('feedbackPassed').checked)return toast('Write at least 10 characters and confirm your consent.','warn');const button=$('submitFeedback');button.disabled=true;try{await setDoc(doc(db,'studentFeedback',session.uid),{uid:session.uid,name:String(state.profile.name||'Student').slice(0,80),text,rating:Number($('feedbackRating').value),passed:true,status:'pending',updatedAt:serverTimestamp()});if(state.user?.uid!==session.uid)return;closeModal();$('shareSuccessBtn')?.focus();toast('Thank you. Your feedback was submitted.','ok');}catch(error){toast(error.message,'err');}finally{if(button.isConnected)button.disabled=false;}};
+ $('feedbackText').focus();
+}
+
+function bindPasswordToggles(){
+ document.querySelectorAll('input[type="password"], input[data-password-field]').forEach(input=>{
+  if(input.parentElement?.classList.contains('dj-password-field'))return;
+  input.dataset.passwordField='true';input.autocomplete=input.id==='loginPass'?'current-password':'new-password';
+  const label=input.closest('.field')?.querySelector('label');if(label&&!label.htmlFor)label.htmlFor=input.id;
+  const wrapper=document.createElement('div');wrapper.className='dj-password-field';input.before(wrapper);wrapper.append(input);
+  const button=document.createElement('button');button.type='button';button.className='dj-password-toggle';button.dataset.passwordToggle='1';button.setAttribute('aria-controls',input.id);wrapper.append(button);
+  const paint=()=>{const visible=input.type==='text',name=visible?'Hide password':'Show password';button.setAttribute('aria-label',name);button.setAttribute('aria-pressed',String(visible));button.title=name;button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(visible?'<path d="m3 3 18 18"/>':'')+'</svg>';};
+  paint();button.onclick=()=>{input.type=input.type==='password'?'text':'password';paint();};
+ });
+}
