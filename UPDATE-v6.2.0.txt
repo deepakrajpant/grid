@@ -1,0 +1,81 @@
+Dream Japan v6.2.0 — app icon, centered dialogs and invite credits
+
+INSTALL
+Replace index.html, script.js, style.css and icons/icon-512.png together.
+Keep your intended dream-japan-mode (auto/live) setting when replacing HTML.
+The complete ZIP includes all other existing required website assets.
+Rules are IDENTICAL to corrected v6.0.2. No new rules/index/migration is needed.
+Keep the required Firestore rules_version = '2' declaration.
+Reload ALL admin tabs before processing premium approvals with custom amounts.
+Old admin clients hardcode Rs.50 and cannot honor the new reward pause/rate.
+
+WHAT CHANGED
+1. Initial HTML, Auth/profile waiting and agreement initialization share ONE
+   persistent PNG app-icon overlay. It remains mounted, keeping the animation
+   continuous. The supplied flags/book Dream Japan artwork replaces the DJ icon
+   in icons/icon-512.png. A real connection failure still exposes recovery controls.
+2. Centered colored toast messages, warning/error styles, notifications and modal
+   cards. Native confirm dialogs are replaced by accessible in-app confirmations.
+   Inline form labels, persistent block screens and home cards remain in context.
+3. Default CTA: Invite friend and earn both RS.50, with multicolour styling.
+   The actual configured amount appears after edits; disabled rewards show paused.
+4. Admin > App & rewards > Invite credit settings: enable/disable FUTURE credits,
+   change the whole-rupee amount per person (0..100000, default 50), manually
+   credit/debit an existing invite account with UID and required audit reason.
+   View credit and audit reads that account plus up to 20 matching audit records
+   on click. No automatic directory scan is added.
+5. View rewards shows the buyer UID, inviter UID, captured amount per person,
+   payment request ID, verifying admin, creation time and credit/payout status.
+   Payout deducts the amount on its original receipt, even if the current rate
+   differs. Older receipts default to Rs.50. Manual adjustments are idempotent
+   by action ID and cannot create a negative balance. Admin-only permissions
+   remain in the existing Firestore Rules.
+6. Home horizontal HTML cards remain between Quick access and Student experiences.
+   Admin > App & rewards > Notifications > Placement: Home horizontal card.
+   Add/edit/delete, on/off, target all/specific UID, trigger, time windows,
+   display duration and repeat settings remain available. HTML uses the strict
+   existing sanitizer; arbitrary scripts and event handlers are removed.
+7. Section Practice buttons use distinct soft gradients, clearer typography,
+   spacing, focus rings and touch targets. Exam behavior remains unchanged.
+
+REWARD ELIGIBILITY AND LIMITS
+Credits issue once in the SAME verified premium-approval transaction to both
+students. Link/manual code must be applied before the premium request/purchase;
+self-referral, prior premium, old campaign accounts and duplicate approvals
+remain ineligible. Campaign activation and existing rollout cutoff still apply.
+Disabled or zero-rate purchases are locked without a reward; re-enabling later
+is not retroactive. No automatic money transfer is claimed: credits and payouts
+are accounting records; actual payouts occur outside the website.
+
+The default share text supports {code} and {amount}. Update your existing saved
+share message if it hardcodes Rs.50 before setting a custom amount. New rates
+apply only at approval and do not rewrite previous receipt amounts or balances.
+A trusted admin may adjust credit with an explicit reason; each adjustment
+writes an append-only adminAuditLogs entry in the same transaction.
+Existing live students are not migrated or given retroactive buyer rewards.
+Invite opens fresh balance reads on click so approved credits become visible.
+
+CACHE / AUTOMATION
+Existing version-keyed question memory cache and permission probes are preserved.
+No extra startup Firestore read or background polling was added by this release.
+Notifications run while the app is open, not as closed-app server jobs.
+
+VALIDATION
+28 local headless Edge browser checks passed, including one persistent PNG loader,
+centered import/delete confirmations, default premium credit to both students,
+admin custom amount saving, existing exams, Invite links and safe home cards.
+21 Node checks passed including Rs.75 custom credit, disable/zero behavior,
+duplicate prevention, audited adjustments, negative-balance rejection and dynamic
+CTA amount/paused text. Tests use fake Firebase and fake Audio/TTS; not live data.
+Loader mobile screenshot visually inspected. JS syntax and file hashes checked.
+The prior 41 emulator checks apply to unchanged v6.0.2 Rules; not rerun here.
+Physical iPhone/Android, real network/clipboard/Auth redirects, real admin payments
+and custom-rate payouts still need manual staging validation.
+
+ROLLBACK
+Restore v6.1.0 HTML/CSS/JS/icon together; keep corrected Rules and all reward/audit
+records. Pause approvals and reset the future rate to 50 before using old admin
+code; older payout code assumes 50 even for custom receipts. Use the new admin
+payout handler for receipts whose amount differs. Do not delete recorded credit.
+Older START-HERE/VERIFICATION documents describe the baseline. This file is the
+current release guide. FULL-CODE.txt contains complete deployable text files.

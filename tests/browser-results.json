@@ -1,6 +1,7 @@
 {
-  "passed": 27,
+  "passed": 28,
   "checks": [
+    "One persistent PNG app-icon loader replaces multiple boot spinners",
     "Password eye toggles inside the right side of the input, preserving its value and accessible labels",
     "First-login agreement saved before home",
     "Six test categories and mobile layout",
@@ -12,7 +13,7 @@
     "Share your success button sits immediately above Logout; clicking opens the feedback form and submits it",
     "Invite from a shared link applies without a profile code form",
     "Home horizontal cards precede experiences and sanitize HTML",
-    "Admin notifications and configurable security policy saved",
+    "Admin notifications, credit amount settings and configurable security policy saved",
     "Approve/hide feedback and minimal public projection",
     "AI importer saves bank and permission catalog atomically; question editor opens",
     "Deleted set identity/number remain reserved and restoration advances its version",

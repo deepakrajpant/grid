@@ -1,20 +1,20 @@
 {
-  "version": "6.1.0",
+  "version": "6.2.0",
   "files": [
     {
       "file": "index.html",
-      "bytes": 2036,
-      "sha256": "d60a723d77f9ce2c1ecd0ca2003619078d98b292655a55d6a877c96f5be46147"
+      "bytes": 2216,
+      "sha256": "ac7db4ca4eaa04144fb57bc3f4a0ce68c40b3f1a31be50c53c61ecf5dca53d9b"
     },
     {
       "file": "style.css",
-      "bytes": 87402,
-      "sha256": "c3a1298edf9fab10e1b95be92b3248be2cba47c406ff2109e4260b6a336886f6"
+      "bytes": 90767,
+      "sha256": "5875412bfe196f84411095511f6e6b078acbbe50be4fe58aa13cb752a9628e27"
     },
     {
       "file": "script.js",
-      "bytes": 349357,
-      "sha256": "4a3e7e2543e57dd46d440eacf16183752b574bcddddc3d1561b02c898a5e1ed8"
+      "bytes": 356044,
+      "sha256": "4f01c239523a17c8ed25f84b8bcab2cf4b28dc970cae5f4b848da5f39e34eb9a"
     },
     {
       "file": "firestore.rules",
