@@ -1,0 +1,22 @@
+Create Dream Japan notification JSON. Output JSON only, matching this exact example: {
+  "schemaVersion": 1,
+  "notifications": [
+    {
+      "title": "Invite a friend",
+      "message": "Invite your friend and earn reward credit after a verified premium purchase.",
+      "type": "invite",
+      "targetUid": "all",
+      "audience": "all",
+      "screen": "home",
+      "placement": "home",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    }
+  ]
+}
+Use schemaVersion=1 and notifications array (1–30 entries). Each entry requires title (1–120 characters), message (1–4000 characters), targetUid (all or an actual Firebase UID supplied by admin). Types: announcement, invite, warning, message. Audiences: all, free, premium, expired, new. Screens: all, home, profile, tests, exam, practice. Placement: center or home. Triggers: manual, login, invite. Invite type automatically adds an Invite friend action; invite trigger means after a referral code is applied, not an invitation offer. displaySeconds: integer 0–86400 (0 stays until dismissed). repeatHours: number 0–8760. active and closeable must be booleans. startsAt/expiresAt: null or ISO timestamp with timezone; expiry must follow start. Optional id uses letters, digits, underscore or hyphen, max120; include only to edit a known existing notification. Never invent user IDs. Do not include createdAt, updatedAt, revision or other fields. Home message allows safe basic HTML (p, strong, br, lists); no scripts, handlers, links or white text. Use plain text for centered messages. New entries without id create independent notices. Existing IDs require explicit overwrite confirmation in the importer. No paid AI API is needed.

@@ -1,20 +1,20 @@
 {
-  "version": "6.3.0",
+  "version": "6.4.0",
   "files": [
     {
       "file": "index.html",
       "bytes": 2216,
-      "sha256": "844931837e9ace39078d54bc010a11de262f8b35b23d543a844dba06a17adb33"
+      "sha256": "da66216eb8c5f6bf36fce673e9be6cc5fcc244a856f0b7d788349619f06c3996"
     },
     {
       "file": "style.css",
-      "bytes": 92010,
-      "sha256": "ba7a922af474df33d976c84e4268f28224fdfc6ec9df7a8b4bb93c00c67e5783"
+      "bytes": 93771,
+      "sha256": "458aed22b59fc3ce74207431fe28d911622dbddfe4cfa0f50b612b2615a928ac"
     },
     {
       "file": "script.js",
-      "bytes": 361486,
-      "sha256": "a7f55492faf872a7ee5ab9060994232852a52a8bdf084b7ce83aaac9596fdb57"
+      "bytes": 374842,
+      "sha256": "8543f2e2f50f1e17a4021c5305d5fd0842b82eb35fd43eb30425d39a6f4415ac"
     },
     {
       "file": "firestore.rules",
@@ -70,6 +70,16 @@
       "file": "icons/icon-512.png",
       "bytes": 362963,
       "sha256": "05c866c4deb36829879da476adf09f361376d2a21b3f78fc9b0dad5bf7507b34"
+    },
+    {
+      "file": "notification-example.json",
+      "bytes": 492,
+      "sha256": "13af7e339164df92e6714618db6bf65db36303dc7371338a498483d3835e3c9b"
+    },
+    {
+      "file": "NOTIFICATION-AI-PROMPT.txt",
+      "bytes": 1822,
+      "sha256": "d9954f977a3f7278ab98eefe3948d7f73be25fc639231d7b7d020442e9317828"
     }
   ],
   "liveFirebaseTouched": false

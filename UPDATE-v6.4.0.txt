@@ -1,0 +1,112 @@
+Dream Japan v6.4.0 — readable notices, JSON workflow, contact thresholds
+
+DEPLOY
+Replace index.html, script.js and style.css together. Icons remain unchanged.
+Keep your existing dream-japan-mode choice. A test repository in auto/preview
+mode is read-only: it cannot record security events or save changes. For real
+Firebase testing, explicitly retain live mode and use a dedicated test account.
+Rules are BYTE-IDENTICAL to v6.3.0, freshly compiled and tested. If those Rules
+are already published, you do not need to publish them again. Keep the existing
+Rules and indexes; no new collection, migration or paid service is introduced.
+
+IMPORTANT: ENABLE THE ADMIN-CONTROLLED POLICY
+App & rewards OR Security > Rules and security policy >
+Enable three-finger threshold blocks. This one-click action saves captureAutoBlock
+and captureAutoWarn=true without resetting counts or changing the rules version.
+The ON/OFF indicator shows the current mode. The existing explicit OFF setting
+is preserved until YOU enable it. Saving thresholds while blocking is OFF does
+not block accounts. You can still disable it with the checkbox and Save policy.
+Default 3/5/7 DAILY contact-risk counts give 60/720/1440-minute restrictions.
+Permanent capture bans require an explicitly configured custom permanent rule.
+
+CHANGES
+- Centered/home/invite/warning cards now use a light pink/lavender palette with
+  explicit dark text. Imported white inline text cannot become white-on-white.
+- Students see the requested DREAM JAPAN Mock Test rules and five numbered lines
+  for capture-related warnings. The former technical contact disclaimer is not
+  shown in those student warnings. Admin custom non-capture warnings still work.
+- Trusted three-finger CONTACT on protected question content counts as one risk
+  event. A subsequent swipe does not count it again. Contacts must have three
+  distinct fingers with minimum spacing and join within 240ms. Repeated same-set
+  signals within two seconds are debounced. No ordinary single/two-finger tap or
+  untrusted scripted touch is counted. The old delayed contact-as-menu reporter
+  is no longer registered, saving duplicate menu writes and custom-risk triggers.
+- Warnings appear immediately when enabled; account restriction is applied after
+  the student's validated report reaches Firestore. Existing 2.2-second batching,
+  immutable IDs, daily tier rules and five-condition proofs remain. Failed reports
+  now use 5s..60s exponential retry instead of repeated rapid failed writes.
+- Admin Load recent automatic blocks checks 50 summary records per CLICK, reads
+  profiles only for potentially active restrictions and displays capture, custom
+  permanent and legacy hourly restrictions. Load older security records continues
+  with a cursor; Refresh from start discards the view cache and reads fresh state.
+  Expired/admin-reset restrictions are filtered. Failed reads do not skip a page.
+  It does not scan the whole user directory or poll in the background.
+- Category/section editing is collapsed. The form is created only after clicking
+  Edit category and section names; existing name-save behavior is retained.
+
+NOTIFICATION JSON / AI
+Admin > App & rewards > Notifications > Import / export / edit JSON.
+Download AI prompt and Example JSON give the ACTUAL import format. Standalone
+copies: NOTIFICATION-AI-PROMPT.txt and notification-example.json.
+Select an existing notice with Edit, then Selected notice -> JSON to edit it.
+Load a JSON file or paste JSON; Validate, review and import shows how many new
+or existing documents will be written. Existing IDs require confirmation.
+Omit id to create an independent notice. Other saved notices are not deleted.
+Unknown fields, duplicate IDs, wrong types, invalid timing and overlong values
+are rejected before writes. Missing target UIDs abort the transaction. A concurrent
+edit after review aborts the entire import instead of overwriting unseen changes.
+The transaction applies its reviewed batch atomically. IDs and creation times
+are preserved for edits; the new revision allows updated notices to reappear.
+
+Import limit: 30 notices per action, file limit 256KB. For larger exported backups,
+split the notifications array into batches of up to 30, preserving schemaVersion
+and each id. Export all reads pages of 100 on demand (bounded to 1000; if the cap
+is reached it reports an error rather than silently downloading a partial file).
+Normal UI editing, enable/disable and delete remain available. AI generation is
+manual prompt/JSON work; there is no runtime paid AI API or automatic publishing.
+Home HTML is sanitized by the same strict allowlist; centered text is escaped.
+Groups and screen/time options retain their v6.3 behavior. All-target group labels
+are presentation filters, not confidential distribution boundaries.
+
+CACHE / QUOTA / INFRASTRUCTURE
+No new startup listener, profile scan, background scheduler or media preload was
+added. The JSON panel uses local templates; only explicit import/export requires
+extra reads/writes. Automatic-block pages fetch only on click, cache the already
+scanned view and provide explicit fresh refresh. Question caches and authoritative
+block/premium access probes are unchanged. No cached state grants privileges.
+Admin may be offline: the online student's report plus Firestore Rules enforce
+recorded restrictions. Closed/offline browsers cannot report new gestures.
+Rules cannot verify that an OS screenshot occurred or force a modified client to
+report. Power-button/OS screenshots may expose no browser event. Three-finger
+contacts are risk heuristics; assistive gestures can be false positives. Physical
+Android/iPhone QA is necessary before broad automatic enforcement. No accuracy
+percentage or universal screenshot/recording protection is promised.
+Security days remain Nepal calendar days. Temporary expiry/manual reset preserves
+the daily count; later higher thresholds can escalate. Rule version may stay the
+same on edits; bump it only when a new acceptance version is desired.
+
+VALIDATION ACTUALLY RUN
+48 official local Firestore Emulator checks passed again with this full Rules:
+compilation, owner/admin permissions, 3/5/7 restrictions, server access denial,
+forged proof/counters, reset preserving counts, five custom conditions, two-second
+rate limiting, old hourly clients/results and targeted notification permissions.
+34 local headless Edge checks passed with fake Firebase/Audio/TTS. New checks:
+readable imported white text, JSON prompt download/create/edit/overwrite/export,
+lazy category editor, one-click policy ON and a threshold-restricted account in
+Load recent automatic blocks. Existing login/exams/rewards/invites remain covered.
+21 existing Node edge checks + 10 notification/security checks + 9 v6.4 checks
+passed: schema rejection, round trip, no partial imports, concurrent edit rejection,
+admin-only import, contact/swipe single count, exact warning text, block/reset/
+legacy state and pagination failure retry. JS syntax, unique functions, Firebase
+config preservation, exact Rules identity, complete source and hashes checked.
+Production Firebase was not accessed. No actual account, data or payment changed.
+Physical phones, native screenshot interception, real OAuth/network timing and
+actual payment/payout workflows remain manual staging checks.
+
+ROLLBACK
+Restore v6.3.0 frontend files together; retain the same Rules and all data.
+Contact-generated counts remain valid but the older client counts only swipes.
+New notice fields use the same compatible structure. Do not delete activity,
+reward/audit or notification data and do not open Rules for a test repository.
+FULL-CODE.txt contains complete deployable text files. This guide supersedes older
+baseline guide text shipped in the folder. Do not upload tests as website content.

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "notifications": [
+    {
+      "id": "00000000000000000002",
+      "title": "Hello students",
+      "message": "Practice consistently.",
+      "targetUid": "all",
+      "type": "announcement",
+      "audience": "all",
+      "screen": "all",
+      "placement": "center",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    },
+    {
+      "id": "00000000000000000003",
+      "title": "Edited announcement",
+      "message": "More practice",
+      "targetUid": "all",
+      "type": "announcement",
+      "audience": "all",
+      "screen": "all",
+      "placement": "center",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    },
+    {
+      "id": "00000000000000000004",
+      "title": "Invite friends",
+      "message": "Earn by inviting a friend",
+      "targetUid": "all",
+      "type": "invite",
+      "audience": "all",
+      "screen": "all",
+      "placement": "center",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    },
+    {
+      "id": "00000000000000000005",
+      "title": "JSON edited notice",
+      "message": "<p style=\"color:white\">Clear readable text</p>",
+      "targetUid": "all",
+      "type": "announcement",
+      "audience": "all",
+      "screen": "home",
+      "placement": "home",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    }
+  ]
+}

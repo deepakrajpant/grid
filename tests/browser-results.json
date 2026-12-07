@@ -1,5 +1,5 @@
 {
-  "passed": 30,
+  "passed": 34,
   "checks": [
     "One persistent PNG app-icon loader replaces multiple boot spinners",
     "Password eye toggles inside the right side of the input, preserving its value and accessible labels",
@@ -15,6 +15,9 @@
     "Home horizontal cards precede experiences and sanitize HTML",
     "Same-version rules save, multiple notifications, edit reset and separate Invite notice saved",
     "Admin notifications, credit amount settings and configurable security policy saved",
+    "Category and section editor is created only on click",
+    "Notification AI prompt download, JSON creation, selected edit, overwrite review and full export",
+    "Notification HTML white text is overridden by readable theme contrast",
     "Approve/hide feedback and minimal public projection",
     "AI importer saves bank and permission catalog atomically; question editor opens",
     "Deleted set identity/number remain reserved and restoration advances its version",
@@ -30,6 +33,7 @@
     "Security event, five-condition atomic proof, daily counters, restriction reason and countdown linked",
     "iPhone user-agent install instructions (not physical Safari)",
     "Automatic blocks and alerts appear first; security lists wait for explicit clicks",
+    "Recently threshold-restricted account is visible in automatic block list",
     "No browser runtime exceptions"
   ],
   "errors": [],

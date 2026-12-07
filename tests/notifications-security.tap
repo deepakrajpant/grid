@@ -2,61 +2,61 @@ TAP version 13
 # Subtest: Future notices do not consume their display timer before the start
 ok 1 - Future notices do not consume their display timer before the start
   ---
-  duration_ms: 3.898
+  duration_ms: 4.6997
   type: 'test'
   ...
 # Subtest: Wrong screen and wrong target never start a timer
 ok 2 - Wrong screen and wrong target never start a timer
   ---
-  duration_ms: 4.3081
+  duration_ms: 3.3806
   type: 'test'
   ...
 # Subtest: Free premium expired and new-account audiences are consistent
 ok 3 - Free premium expired and new-account audiences are consistent
   ---
-  duration_ms: 2.9395
+  duration_ms: 3.7228
   type: 'test'
   ...
 # Subtest: Expiry disabled and home placement controls are honored
 ok 4 - Expiry disabled and home placement controls are honored
   ---
-  duration_ms: 1.9634
+  duration_ms: 2.735
   type: 'test'
   ...
 # Subtest: Dismissal repeat and revision changes do not hide new edits
 ok 5 - Dismissal repeat and revision changes do not hide new edits
   ---
-  duration_ms: 1.886
+  duration_ms: 2.6623
   type: 'test'
   ...
 # Subtest: Invite-saved trigger and live exam security warning work independently
 ok 6 - Invite-saved trigger and live exam security warning work independently
   ---
-  duration_ms: 1.8609
+  duration_ms: 3.4381
   type: 'test'
   ...
 # Subtest: Aligned three-finger down swipe yields one risk signal, short touch stays pending
 ok 7 - Aligned three-finger down swipe yields one risk signal, short touch stays pending
   ---
-  duration_ms: 2.0486
+  duration_ms: 2.2822
   type: 'test'
   ...
 # Subtest: Horizontal upward slow missing-finger and divergent gestures are rejected
 ok 8 - Horizontal upward slow missing-finger and divergent gestures are rejected
   ---
-  duration_ms: 2.1051
+  duration_ms: 2.081
   type: 'test'
   ...
 # Subtest: Capture context includes additional official and AI identities above the original twelve
 ok 9 - Capture context includes additional official and AI identities above the original twelve
   ---
-  duration_ms: 4.4056
+  duration_ms: 4.6898
   type: 'test'
   ...
 # Subtest: Paste and menu custom conditions receive events, repeated duplicate signals are debounced
 ok 10 - Paste and menu custom conditions receive events, repeated duplicate signals are debounced
   ---
-  duration_ms: 6.4258
+  duration_ms: 5.5401
   type: 'test'
   ...
 1..10
@@ -67,4 +67,4 @@ ok 10 - Paste and menu custom conditions receive events, repeated duplicate sign
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 181.3644
+# duration_ms 196.8109

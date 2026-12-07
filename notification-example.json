@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "notifications": [
+    {
+      "title": "Invite a friend",
+      "message": "Invite your friend and earn reward credit after a verified premium purchase.",
+      "type": "invite",
+      "targetUid": "all",
+      "audience": "all",
+      "screen": "home",
+      "placement": "home",
+      "trigger": "manual",
+      "active": true,
+      "closeable": true,
+      "displaySeconds": 0,
+      "repeatHours": 0,
+      "startsAt": null,
+      "expiresAt": null
+    }
+  ]
+}
