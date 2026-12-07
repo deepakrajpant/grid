@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: Duration editor represents minutes, hours and days without changing stored minute values
+ok 1 - Duration editor represents minutes, hours and days without changing stored minute values
+  ---
+  duration_ms: 8.065
+  type: 'test'
+  ...
+# Subtest: Friendly custom-rule validation keeps IDs/extra metadata, supplies default window, rejects invalid conditions
+ok 2 - Friendly custom-rule validation keeps IDs/extra metadata, supplies default window, rejects invalid conditions
+  ---
+  duration_ms: 4.1464
+  type: 'test'
+  ...
+# Subtest: Home can immediately preview expired owner-only result cache; fresh loading still expires it
+ok 3 - Home can immediately preview expired owner-only result cache; fresh loading still expires it
+  ---
+  duration_ms: 3.7023
+  type: 'test'
+  ...
+# Subtest: Home route uses fresh cached results without a cloud query
+ok 4 - Home route uses fresh cached results without a cloud query
+  ---
+  duration_ms: 9.0076
+  type: 'test'
+  ...
+# Subtest: History scope requires a real UID for individual mode and refuses future cutoffs
+ok 5 - History scope requires a real UID for individual mode and refuses future cutoffs
+  ---
+  duration_ms: 5.4736
+  type: 'test'
+  ...
+# Subtest: Individual history preview excludes the linked latest event and does not touch counters
+ok 6 - Individual history preview excludes the linked latest event and does not touch counters
+  ---
+  duration_ms: 5.5308
+  type: 'test'
+  ...
+# Subtest: All-student scan resumes parent queue without repeating the directory read
+ok 7 - All-student scan resumes parent queue without repeating the directory read
+  ---
+  duration_ms: 4.8591
+  type: 'test'
+  ...
+# Subtest: History delete writes only child logs plus immutable audit; rejects broad paths or non-admin
+ok 8 - History delete writes only child logs plus immutable audit; rejects broad paths or non-admin
+  ---
+  duration_ms: 4.7398
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 190.6124

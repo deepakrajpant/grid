@@ -347,11 +347,13 @@ match /leaderboard/{uid} {
      && getAfter(securityActivityPath(uid)).data.lastEvent == id
      && getAfter(securityActivityPath(uid)).data.updatedAt == request.time
      && (request.resource.data.get('dailyV2',false) != true || securityCustomStateValid(uid,request.resource.data));
+    allow delete: if admin() && (!exists(securityActivityPath(uid)) || get(securityActivityPath(uid)).data.get('lastEvent','') != id);
    }
   }
   match /users/{uid}/securityActions/{id} {
    allow read: if admin();
    allow create: if admin() && request.resource.data.createdAt == request.time && request.resource.data.actor == request.auth.uid;
+   allow delete: if admin();
   }
 
   // Spark-only implementation. Every self-report, summary and automatic

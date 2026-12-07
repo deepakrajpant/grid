@@ -1,0 +1,114 @@
+Dream Japan v6.5.0 — four targeted changes
+
+DEPLOYMENT
+1. Back up the deployed website and Rules.
+2. Publish the complete included firestore.rules FIRST. The only permission
+   additions are admin-only deletes of old security events and securityActions.
+   Current linked event, summary/counters, policy proofs and audit logs remain
+   protected. No new index, backend, paid service or migration is required.
+3. Replace index.html, script.js and style.css together. Preserve the existing
+   dream-japan-mode (auto/live) choice and keep the current icons folder.
+   A preview/read-only deployment cannot save settings or delete history.
+4. Reload admin/student tabs. Test on a separate account before a broad rollout.
+
+1. CLEAR SAVED ON/OFF STATE
+Saved three-finger blocking shows an ON/OFF pill. The button shows Disable when
+ON and Enable when OFF. Pressing it writes that change immediately; changes in
+other policy fields still require Save policy. The old generic busy wrapper
+restored the button's previous label after saving; this toggle now manages its
+own busy state and retains the correct current label/aria-pressed state.
+Disabling future blocks does not release an existing restriction. Existing
+warning enable/disable and manual Unblock behavior are unchanged.
+
+2. PAST SECURITY HISTORY
+Security > Past security history. Choose Individual student (Firebase UID) or
+All students; choose Automatic event logs or Admin action logs; choose a past
+cutoff date in your local time. The initial default is about one minute ago.
+Nothing loads until you click Load / preview.
+- Details shows the loaded log; Export loaded batch downloads a backup.
+- Delete loaded batch deletes only those displayed entries after confirmation.
+- Next batch advances the view. Load / preview starts a fresh scan.
+- Delete matching history applies to the selected scope/type/cutoff, with explicit
+  confirmation. It handles 10 entries per atomic batch, up to 100 deletions per
+  run and 30 scan steps. Run it again to continue. Navigation/session change stops
+  subsequent batches; already committed batches remain deleted and audited.
+- All-student scanning loads parent IDs five at a time, rather than reading the
+  entire directory. Automatic logs use securityActivity parents; manual action
+  logs use existing users. For manual-action logs whose user profile has already
+  been deleted, enter the old UID in Individual mode.
+
+Delete is irreversible. Export desired logs first. Each deletion batch also
+creates an immutable adminAuditLogs entry with actor, scope, cutoff and paths.
+The latest linked automatic event is deliberately kept, even if before cutoff.
+Security summary, today's counters, warnings, block state, policy proof, exam
+results, premium, rewards and all other account data are NOT deletion targets.
+An existing automatic restriction stays enforced after its older logs are removed.
+If a concurrent report makes a selected event current, Rules reject its deletion.
+A failure stops the job and keeps that batch available for retry; earlier completed
+batches are not rolled back. A new Load / preview can refresh the selection.
+
+3. FAST HOME OVERVIEW
+Sets completed / Total attempts / Best score use the per-user saved results
+immediately. Expired stats may serve as a preview while the Home route fetches
+fresh progress. Previously the fresh results load was mainly triggered by opening
+Profile. Home now schedules that same deduplicated result job.
+A still-fresh one-hour result cache avoids a new cloud query. The small refresh
+arrow performs an explicit cloud refresh and avoids overlapping an in-flight load.
+These are the existing original-official-set metrics; calculation scope is not
+expanded to other test categories. Another device's changes can need refresh.
+Cached stats never grant premium or bypass fresh block/account permissions.
+
+4. SIMPLE POLICY EDITING
+Daily three-finger limits now use three rows:
+  3 signals -> 1 hour
+  5 signals -> 12 hours
+  7 signals -> 1 day
+Edit signal count, duration and Minutes/Hours/Days. Storage still uses the same
+captureThresholds and captureMinutes arrays, so old clients/data remain compatible.
+Each next level requires a higher count and longer duration. Nepal calendar-day
+counting and existing escalation/expiry logic are unchanged.
+
+Extra automatic conditions: Add condition, choose event, count, fixed window in
+minutes, warning/temporary/permanent action, duration (when temporary), message,
+all or individual Firebase UID, and Enabled. Remove deletes the draft condition
+only after Save policy. Maximum five conditions. Example: 5 copy attempts within
+a fixed 60-minute window -> show a warning. Condition IDs stay stable.
+Optional Advanced JSON is retained. After editing JSON, use Apply JSON to form
+before saving; Use form values discards unapplied JSON changes. The form cannot
+silently overwrite pending JSON edits. Disabling/removing a condition does not
+clear a block already applied; use the existing Unblock action when appropriate.
+
+SCOPE / LIMITS
+Only these settings/history/overview changes and their styles/Rules were made.
+Existing notification import/export, Invite rewards, exam/audio/scoring and icon
+assets remain unchanged. Screenshot event limitations and browser-only automation
+are unchanged: only reported browser risk signals can trigger server restrictions;
+admin need not be online, but closed/offline student apps cannot report gestures.
+No account/history cleanup or production update was automatically executed here.
+
+ACTUAL QA
+57 official LOCAL Firestore Emulator checks pass: compile, existing access/results/
+security behavior plus admin old-event deletion, student denial, latest-event and
+summary protection, immutable audit retention, active block preserved after cleanup,
+and a 10-delete plus audit batch within document-call limits.
+38 headless Edge checks pass with fake Firebase/Audio/TTS: cached overview/manual
+refresh, saved ON/OFF toggle, unit conversion and custom-rule/advanced JSON save,
+individual/all-student cleanup, preserved current event/counters, audit creation,
+exactly 100 deletions per run and resuming the remaining entry, plus old flows.
+48 Node checks pass across existing suites and new settings/cache/history cases.
+JS syntax, unique functions, unchanged Firebase config/assets/indexes, exact Rules
+permission diff, full source blocks and file hashes checked. The threshold layout
+was visually inspected at a mobile viewport. Production Firebase was not accessed.
+Physical phones, real Auth/network timing and actual admin data operations remain
+manual staging checks. Tests and deletion examples use local fake/demo data only.
+
+ROLLBACK
+Restore v6.4.0 frontend files together. Retaining these additive Rules does not
+change old-client operations; it only permits verified-admin history cleanup.
+Reverting Rules removes that delete permission. Deleted logs are NOT restored by
+rolling back code. Keep exports; retained counters/blocks/audit records stay intact.
+Do not delete parent summaries or reset counters to hide a historical log.
+No test-only open permissions are included.
+
+FULL-CODE.txt has complete deployable text files. This guide supersedes the older
+baseline guide text included in the folder. Do not deploy the tests folder.

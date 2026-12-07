@@ -1,3 +1,5 @@
+CURRENT RELEASE: read UPDATE-v6.5.0.txt first.
+
 CURRENT RELEASE: read UPDATE-v6.4.0.txt first.
 
 CURRENT RELEASE: read UPDATE-v6.3.0.txt first.

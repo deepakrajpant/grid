@@ -49,8 +49,17 @@
     "Student reads own invite notification",
     "Other student targeted warning is denied",
     "Student cannot author notifications",
-    "Original legacy hourly event/summary remain allowed"
+    "Original legacy hourly event/summary remain allowed",
+    "Student cannot delete own security events",
+    "Verified admin deletes old event history",
+    "Latest linked event remains protected from admin history cleanup",
+    "Security summary/counters cannot be deleted by admin UI",
+    "Student cannot delete manual security action history",
+    "Verified admin deletes old manual action history",
+    "Deletion audit trail remains immutable",
+    "History cleanup does not unblock protected account",
+    "Ten history deletes and audit commit atomically within access-call limits"
   ],
-  "passed": 48,
+  "passed": 57,
   "productionTouched": false
 }

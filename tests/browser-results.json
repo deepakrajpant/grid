@@ -1,9 +1,10 @@
 {
-  "passed": 34,
+  "passed": 38,
   "checks": [
     "One persistent PNG app-icon loader replaces multiple boot spinners",
     "Password eye toggles inside the right side of the input, preserving its value and accessible labels",
     "First-login agreement saved before home",
+    "Home overview renders from owner cache immediately and exposes a manual cloud refresh",
     "Six test categories and mobile layout",
     "50-question random test, distribution, uniqueness, resume and permission-checked cloud review reconstruction",
     "50-question section practice",
@@ -15,6 +16,7 @@
     "Home horizontal cards precede experiences and sanitize HTML",
     "Same-version rules save, multiple notifications, edit reset and separate Invite notice saved",
     "Admin notifications, credit amount settings and configurable security policy saved",
+    "Saved ON/OFF toggle, friendly duration units and custom-condition form round trip",
     "Category and section editor is created only on click",
     "Notification AI prompt download, JSON creation, selected edit, overwrite review and full export",
     "Notification HTML white text is overridden by readable theme contrast",
@@ -34,6 +36,8 @@
     "iPhone user-agent install instructions (not physical Safari)",
     "Automatic blocks and alerts appear first; security lists wait for explicit clicks",
     "Recently threshold-restricted account is visible in automatic block list",
+    "Individual and all-student history cleanup preserves latest event and active counters and writes audit",
+    "Bulk cleanup enforces exactly 100 deletions per run and resumes remaining entries",
     "No browser runtime exceptions"
   ],
   "errors": [],
