@@ -329,7 +329,7 @@ match /leaderboard/{uid} {
   }
   function securitySummaryValid(uid,old,d){
    let event=getAfter(securityEventPath(uid,d.lastEvent)).data;
-   return event.get('dailyV2',false) == true ? securityV2SummaryValid(uid,old,d,event) : securityLegacySummaryValid(uid,old,d,event);
+   return event.get('dailyV2',false) == true ? securityV2SummaryValid(uid,old,d,event) : securityLegacySummaryValid(old,d,event);
   }
   match /securitySettings/policy {
    allow get: if signedIn();
@@ -346,7 +346,7 @@ match /leaderboard/{uid} {
     allow create: if owner(uid) && id.size() == 20 && securityReportValid(request.resource.data)
      && getAfter(securityActivityPath(uid)).data.lastEvent == id
      && getAfter(securityActivityPath(uid)).data.updatedAt == request.time
-     && (request.resource.data.get('dailyV2',false) != true || securityCustomStateValid(uid,request.resource.data));
+     && (request.resource.data.get('dailyV2',false) != true || securityCustomStateValid(uid));
     allow delete: if admin() && (!exists(securityActivityPath(uid)) || get(securityActivityPath(uid)).data.get('lastEvent','') != id);
    }
   }
@@ -402,7 +402,7 @@ match /leaderboard/{uid} {
   function sparkStateValid(uid,old,d,event){
    let p=sparkPolicy();
    let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
-   let prior=old.get('dayKey',-1) == d.dayKey ? old.get('counts',{}) : null;
+   let prior=old.get('dayKey',-1) == d.dayKey ? old.get('counts',{}) : {};
    let rules=p.get('customRules',[]);
    let previous=old.get('custom',{});
    let thresholds=p.get('captureThresholds',[3,5,7]);
@@ -413,7 +413,7 @@ match /leaderboard/{uid} {
    return d.dayKey is int && d.dayKey*86400000<=request.time.toMillis()+20700000 && (d.dayKey+1)*86400000>request.time.toMillis()+20700000
     && d == {
      'dayKey':d.dayKey,'lastEvent':d.lastEvent,'updatedAt':request.time,
-     'counts':prior == null ? {'copy':event.counts.copy,'shortcut':event.counts.shortcut,'rapid':event.counts.rapid,
+     'counts':prior.size() == 0 ? {'copy':event.counts.copy,'shortcut':event.counts.shortcut,'rapid':event.counts.rapid,
       'menu':event.counts.menu,'imageSave':event.counts.imageSave,'audioSave':event.counts.audioSave,
       'paste':event.counts.paste,'capture':event.get('captureSignals',0),'login':event.counts.login}
       : {'copy':prior.get('copy',0)+event.counts.copy,'shortcut':prior.get('shortcut',0)+event.counts.shortcut,
@@ -486,7 +486,7 @@ match /leaderboard/{uid} {
       : !changes.hasAny(['riskAt','riskId','riskPoints','riskSevere']))
     && d.spark.lastEvent == d.lastEvent && sparkStateValid(uid,old.get('spark',{}),d.spark,event);
   }
-  function securityLegacySummaryValid(uid,old,d,event){
+  function securityLegacySummaryValid(old,d,event){
    let logout=event.counts.logout == 1;
    return d.keys().hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','hourKey','hourPoints','hourStage','autoWarningAt','autoShortAt','autoLongAt','spark'])
     && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time
@@ -547,12 +547,11 @@ match /leaderboard/{uid} {
         'counterId':r.id,'windowKey':bucket,'count':count,'firedKey':trigger?key:prev.get('firedKey',[])}
      : {'counterId':r.id,'windowKey':bucket,'count':count,'firedKey':trigger?key:prev.get('firedKey',[])};
   }
-  function securityCustomStateValid(uid,event){
+  function securityCustomStateValid(uid){
    let path=securityActivityPath(uid);
    let next=getAfter(path).data.spark;
    let previous=exists(path)?get(path).data.get('spark',{}).get('custom',{}):{};
    let rules=sparkPolicy().get('customRules',[]);
-   let reset=get(/databases/$(database)/documents/users/$(uid)).data.get('securityResetAt',timestamp.date(2000,1,1));
    return rules.size()>2 ? securityProofLinked(uid,next) : next.custom.r2 == previous.get('r2',{}) && next.custom.r3 == previous.get('r3',{}) && next.custom.r4 == previous.get('r4',{});
   }
   function securityProofLinked(uid,next){
