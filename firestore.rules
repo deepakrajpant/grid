@@ -476,8 +476,8 @@ match /leaderboard/{uid} {
    let logout=event.counts.logout == 1;
    return changes.hasOnly(['lastEvent','updatedAt','totalSuspicious','copyCount','riskAt','riskId','riskPoints','riskSevere','logoutAt','spark'])
     && d.lastEvent is string && d.lastEvent.size() == 20 && d.updatedAt == request.time && event.createdAt == request.time && event.get('autoTier',0) == 0
-    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')
-      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(30,'s')))
+    && (old.get('updatedAt',timestamp.date(2000,1,1)) <= request.time-duration.value(2,'s')
+      || (logout && old.get('logoutAt',timestamp.date(2000,1,1)) <= request.time-duration.value(2,'s')))
     && d.totalSuspicious == old.get('totalSuspicious',0)+event.suspicious && d.copyCount == old.get('copyCount',0)+event.counts.copy
     && (logout ? d.logoutAt == request.time : !changes.hasAny(['logoutAt']))
     && (event.suspicious > 0 ? d.riskAt == request.time && d.riskId == d.lastEvent && d.riskPoints == event.points && d.riskSevere == event.severe

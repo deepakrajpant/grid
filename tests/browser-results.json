@@ -1,5 +1,5 @@
 {
-  "passed": 28,
+  "passed": 30,
   "checks": [
     "One persistent PNG app-icon loader replaces multiple boot spinners",
     "Password eye toggles inside the right side of the input, preserving its value and accessible labels",
@@ -13,6 +13,7 @@
     "Share your success button sits immediately above Logout; clicking opens the feedback form and submits it",
     "Invite from a shared link applies without a profile code form",
     "Home horizontal cards precede experiences and sanitize HTML",
+    "Same-version rules save, multiple notifications, edit reset and separate Invite notice saved",
     "Admin notifications, credit amount settings and configurable security policy saved",
     "Approve/hide feedback and minimal public projection",
     "AI importer saves bank and permission catalog atomically; question editor opens",
@@ -25,6 +26,7 @@
     "Japanese voice selection and two-play limit with a mock speech engine",
     "File audio pause/resume counts once and navigation cleanup (mock Audio)",
     "Real approval function credits Rs.50 each exactly once and records request audit",
+    "Invite notification opens sharing dialog; icon warning stays visible during exams",
     "Security event, five-condition atomic proof, daily counters, restriction reason and countdown linked",
     "iPhone user-agent install instructions (not physical Safari)",
     "Automatic blocks and alerts appear first; security lists wait for explicit clicks",

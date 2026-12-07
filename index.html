@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
  <meta charset="UTF-8">
- <meta name="dream-japan-mode" content="live">
+ <meta name="dream-japan-mode" content="auto">
  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="theme-color" content="#173d53">
  <meta name="description" content="Dream Japan JFT mock tests, listening practice and learning progress.">
@@ -15,8 +15,8 @@
  <link rel="icon" href="./icons/icon-512.png" type="image/png">
  <link rel="apple-touch-icon" href="./icons/icon-192.png">
  <link rel="preload" as="image" href="./icons/icon-512.png">
- <link rel="modulepreload" href="./script.js?v=6.2.1">
- <link rel="stylesheet" href="./style.css?v=6.2.1">
+ <link rel="modulepreload" href="./script.js?v=6.3.0">
+ <link rel="stylesheet" href="./style.css?v=6.3.0">
 </head>
 <body>
  <div id="startupLoader" class="startup-loader" role="status" aria-live="polite"><div class="startup-emblem"><img src="./icons/icon-512.png" alt="Dream Japan" width="112" height="112" fetchpriority="high"></div><p>Opening your learning space</p></div>
@@ -25,7 +25,7 @@
  <div class="overlay" id="modal"></div>
  <noscript>Enable JavaScript to use Dream Japan mock tests.</noscript>
  <script type="module">
-  import('./script.js?v=6.2.1').catch(error => {
+  import('./script.js?v=6.3.0').catch(error => {
    console.error(error);document.getElementById("startupLoader")?.remove();
    const box = document.createElement('div'); box.className='loading-screen';
    const title=document.createElement('h2');title.textContent='Dream Japan could not start';

@@ -42,8 +42,15 @@
     "Student cannot clear protected block/reset fields",
     "Verified admin can clear restrictions without clearing daily counts",
     "Admin reset reopens access probe",
+    "V2 rate limit rejects reports inside two seconds",
+    "V2 reports after three seconds succeed with admin offline",
+    "Admin saves multiple distinct announcements and invite notices",
+    "Student reads public announcement",
+    "Student reads own invite notification",
+    "Other student targeted warning is denied",
+    "Student cannot author notifications",
     "Original legacy hourly event/summary remain allowed"
   ],
-  "passed": 41,
+  "passed": 48,
   "productionTouched": false
 }

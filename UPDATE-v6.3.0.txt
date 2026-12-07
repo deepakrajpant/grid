@@ -1,0 +1,121 @@
+Dream Japan v6.3.0 — Security and notifications repair
+
+DEPLOY IN THIS ORDER
+1. Back up the currently published website and Rules.
+2. Replace the ENTIRE Firebase Rules editor content with this firestore.rules,
+   then Publish. Only the dailyV2 minimum report interval changed: 30 to 2 seconds.
+   Original legacy hourly reports retain their 30-second rule and all permissions.
+3. Publish index.html, script.js and style.css together. Keep the existing icons/
+   folder (the complete package includes it). Keep your intentional auto/live mode.
+4. Reload admin AND student tabs. Use a dedicated test account and protected test
+   questions. Test repositories in auto mode remain READ-ONLY; enable live in the
+   meta tag explicitly for authorized writes against the configured Firebase.
+5. In App & rewards or Security > Rules and security policy: enable gesture
+   warnings, and explicitly check Enable gesture-based automatic restrictions if
+   you want automatic capture-signal blocks. The existing opt-in default is OFF.
+   Save. Default 3/5/7 daily signals give 60/720/1440-minute restrictions.
+
+ROOT CAUSES FIXED
+- Rules text formerly required a version bump. Same-version edits now save;
+  increasing the version is optional. Versions cannot decrease. Existing students
+  who accepted that same version are not asked again. Increase the version and
+  require acceptance to require a new agreement. Policy writes now merge ONLY
+  policy fields, preserving reward and other settings edited elsewhere.
+- Security reports waited about 30 seconds. The new client batches for 250 ms and
+  commits at least 2.2 seconds apart; Rules require at least 2 seconds. Existing
+  immutable event IDs, monotonic counters, daily tiers and 5-rule atomic proofs
+  still protect against duplicate writes, reset attempts or counter forgery.
+- Touch/contact gives an immediate warning when enabled; only a completed aligned
+  three-finger downward swipe counts as a capture risk. Direction, duration,
+  matching finger IDs and movement consistency are checked. Tap/pinch/upward or
+  sideways/slow/incomplete gestures do not cause a confirmed downward-swipe count.
+- Capture context no longer excludes additional/AI/past test identities. Metadata
+  and admin report labels retain their correct additional test IDs.
+- Paste/menu custom conditions now actually receive their protected-content
+  events. Repeated identical signals within two seconds are debounced.
+- Security sync failures are visible and queued for retry instead of silently
+  swallowing permission errors. Admin security profiles show last report, today's
+  capture count and capture tier. No background admin scan was added.
+- Security warnings are local protected entries and cannot be erased by a server
+  notification snapshot with the same UID. They remain visible during exams and
+  practice. Existing manual student warnings and blocks are preserved.
+- Notification timers start only AFTER target/group/screen/start conditions match.
+  Future notices cannot expire their display timer before their start time.
+- Editing no longer leaves a sticky hidden ID that overwrites the next notice.
+  Save returns to New mode. New notification always creates a separate document.
+  Explicit New notification exits editing. Disable/enable and delete remain.
+- Targeted notification listeners use equality filters without a composite
+  orderBy index requirement. Existing indexes remain; do not delete them, because
+  older live clients can still need their original index. Listener errors display
+  a useful warning. Each channel is bounded to 100 ACTIVE matching documents.
+- Incorrect targeted student UIDs are rejected at save with a clear message;
+  use the Firebase UID shown in the student's security profile, not the DJ code.
+- Icon cards support announcement, invite, warning and message types. Invite type
+  contains an Invite friend action that opens the existing share/copy dialog.
+  Home cards still use the strict HTML sanitizer. Confirmation dialogs layer
+  above announcements; notifications cannot obstruct required dialog controls.
+
+HOW TO CONFIGURE NOTICES
+Admin > App & rewards > Notifications:
+Type: Announcement / Invite friends / Warning / Message.
+Target UID: all or a real student's Firebase UID.
+Student group: all / free / current premium / expired premium / joined in 30 days.
+Screen: any / home / profile / tests / exam / practice.
+Placement: centered notification or home horizontal HTML card.
+Delivery: manual/scheduled; on login; or after an invite code is saved/loaded.
+Start/expiry: administrator's local datetime inputs, stored as timestamps.
+Display seconds: 0 means no automatic hide. Repeat hours: 0 means once per revision
+in this browser after dismissal. Use finite durations for non-dismissible notices.
+Save clears the editor to create another independent notice. Edit shows the ID;
+New exits editing. Editing assigns a new revision so a dismissed older message
+can show its updated content. Created date and disabled status are preserved.
+
+TARGETING / TIMING LIMITS
+Specific-UID reads are enforced by Firestore Rules. Audience groups on notices
+with target UID all are PRESENTATION filters using the current profile; they
+are not confidential distribution boundaries. Do not put private group secrets
+in all-target messages. Admin authorization is still verified-email based.
+Free includes expired premium access; expired also allows targeting that subset.
+No arbitrary custom group or executable condition is introduced.
+
+Delivery occurs in the OPEN student's app via Firestore listeners and a one-second
+presentation timer. Admin does not need to be online. A closed/offline student app
+cannot report new browser gestures or run a scheduled notification task. Recorded
+restrictions are still enforced by Firestore request.time on protected reads,
+including old clients. Background OS push/scheduling is not claimed.
+Native OS screenshots may deliver NO browser event. Browser code cannot confirm
+an actual screenshot, force a modified client to report, or promise a measured
+accuracy rate. Three-finger contact warns only; downward movement is a heuristic.
+OS interception, assistive gestures and false positives require physical-device
+QA before enabling gesture blocks broadly. Device clock skew can also prevent
+valid event/day-bucket writes; use automatic device time and inspect sync errors.
+Nepal calendar days and server commit time remain the basis of security counters
+and durations. Temporary expiry/admin reset preserves today's counts. A higher
+threshold can escalate the duration; a duplicate event cannot count again.
+
+ACTUAL VALIDATION
+48 official local Firestore Emulator checks PASS with the new full Rules:
+compile, before-two-second denial, after-three-second acceptance with no admin
+session, 3/5/7 escalation, recorded restriction access denial, 5 custom rules,
+proof/counter forgery denial, admin reset preserving counts, old hourly writes,
+original/additional result/rank writes, notification ownership and authoring.
+30 headless Edge browser checks PASS (fake Firebase/Audio/TTS), including same-
+version policy edit, multiple notices, edit/New reset, enable/disable, Invite CTA,
+query updates, exam warning visibility, old exam/reward/password/profile flows.
+21 existing Node edge checks + 10 new focused checks PASS. New cases cover future
+start timers, screen/UID targeting, groups, expiry, repeat/revision, touch direction,
+extra set IDs and paste/menu deduplication. See tests/*-results.json and *.tap.
+No live Firebase, accounts or production data was accessed or changed.
+Physical Android/iPhone capture gestures, OS interception, real network timing,
+full actual Auth sessions and premium payment/payout workflows remain manual QA.
+
+ROLLBACK
+Restore the previous frontend as a unit while retaining these additive Rules.
+The previous dailyV2 client reports less often and remains compatible. Restore
+old Rules only together with the old frontend; keeping the fast client with old
+30-second Rules causes report retries/errors. Do not delete security, notification,
+reward or audit data. New notification metadata is additive; old clients ignore
+new type/group/screen fields and may show all-target messages to everyone, so
+pause sensitive campaigns before intentionally using an old frontend.
+Other tests, rewards, accounts, branding and app-icon assets remain unchanged.
+Read this file before older baseline guide documents included in the package.
