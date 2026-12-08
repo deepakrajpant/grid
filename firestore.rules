@@ -217,7 +217,7 @@ match /users/{uid}/resultReviews/{setId} {
    allow create: if signedIn() && rid == request.auth.uid && activeAccount() && validRequest(request.resource.data);
    allow update: if admin()
     || (signedIn() && rid == request.auth.uid && activeAccount()
-      && resource.data.uid == request.auth.uid && resource.data.status in ['approved','rejected']
+      && resource.data.uid == request.auth.uid && (resource.data.status == 'rejected' || (resource.data.status == 'approved' && resource.data.get('activationStatus','legacy') != 'pending'))
       && validRequest(request.resource.data));
    allow delete: if admin();
   }

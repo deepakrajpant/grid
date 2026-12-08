@@ -15,8 +15,8 @@
  <link rel="icon" href="./icons/icon-512.png" type="image/png">
  <link rel="apple-touch-icon" href="./icons/icon-192.png">
  <link rel="preload" as="image" href="./icons/icon-512.png">
- <link rel="modulepreload" href="./script.js?v=6.5.0">
- <link rel="stylesheet" href="./style.css?v=6.5.0">
+ <link rel="modulepreload" href="./script.js?v=6.6.0">
+ <link rel="stylesheet" href="./style.css?v=6.6.0">
 </head>
 <body>
  <div id="startupLoader" class="startup-loader" role="status" aria-live="polite"><div class="startup-emblem"><img src="./icons/icon-512.png" alt="Dream Japan" width="112" height="112" fetchpriority="high"></div><p>Opening your learning space</p></div>
@@ -25,7 +25,7 @@
  <div class="overlay" id="modal"></div>
  <noscript>Enable JavaScript to use Dream Japan mock tests.</noscript>
  <script type="module">
-  import('./script.js?v=6.5.0').catch(error => {
+  import('./script.js?v=6.6.0').catch(error => {
    console.error(error);document.getElementById("startupLoader")?.remove();
    const box = document.createElement('div'); box.className='loading-screen';
    const title=document.createElement('h2');title.textContent='Dream Japan could not start';
