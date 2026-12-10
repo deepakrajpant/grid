@@ -1,0 +1,29 @@
+{
+  "measured": "Local build bytes; gzip estimate, not measured HTTP transfer or Core Web Vitals",
+  "sizes": [
+    {
+      "file": "dist/assets/script-WL7GJMM3.js",
+      "bytes": 317559,
+      "gzipBytes": 104837,
+      "entry": "script.js"
+    },
+    {
+      "file": "dist/assets/chunk-BUPUQ3KO.js",
+      "bytes": 846,
+      "gzipBytes": 536,
+      "entry": "modules/ranking-admin.js?v=6.7.0"
+    },
+    {
+      "file": "dist/assets/style-IPDNPOAI.css",
+      "bytes": 89992,
+      "gzipBytes": 18677,
+      "entry": "style.css"
+    },
+    {
+      "file": "dist/assets/accessibility-BX2ZN6EH.css",
+      "bytes": 4201,
+      "gzipBytes": 1512,
+      "entry": "modules/accessibility.css"
+    }
+  ]
+}

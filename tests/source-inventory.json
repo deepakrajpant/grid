@@ -1,0 +1,337 @@
+{
+  "baseline": [
+    {
+      "file": "firebase.json",
+      "bytes": 96,
+      "sha256": "a884ddf69f78a2e0aa2e236359d7c52a53f6203b70b39e6cc15b8cd3012853d3",
+      "gzipEstimate": 79
+    },
+    {
+      "file": "firestore.rules",
+      "bytes": 43461,
+      "sha256": "280ec5715073332c113e39a5654a05857b48a8b06ee0a966b0e24f0bf147a198",
+      "gzipEstimate": 8983
+    },
+    {
+      "file": "index.html",
+      "bytes": 2217,
+      "sha256": "26bf8a10a5ac69681fd1a61103c58241af206786cc7941f6ba56237710c11324",
+      "gzipEstimate": 972
+    },
+    {
+      "file": "manifest.webmanifest",
+      "bytes": 419,
+      "sha256": "5963f653bfc9f97e671fcb276eeb30e8664d215ded57d3013ae3aa848a69462d",
+      "gzipEstimate": 215
+    },
+    {
+      "file": "script.js",
+      "bytes": 405573,
+      "sha256": "3321532e439190ea5fb566a9867a2fad5c2f7971b85408a2727d84cd6d11dd57",
+      "gzipEstimate": 119770
+    },
+    {
+      "file": "style.css",
+      "bytes": 96088,
+      "sha256": "e6e8321ba1b9ee79b608e41fb98c2c74b8561ffb091b2e7e5cae24674cdee342",
+      "gzipEstimate": 20884
+    },
+    {
+      "file": "sw.js",
+      "bytes": 1173,
+      "sha256": "c8d6cbd3f20225dd6049cfc979cb1a262a7dd220e7b8c2a6d9f9759ac9411b4f",
+      "gzipEstimate": 628
+    }
+  ],
+  "current": [
+    {
+      "file": "firebase.json",
+      "bytes": 96,
+      "sha256": "a884ddf69f78a2e0aa2e236359d7c52a53f6203b70b39e6cc15b8cd3012853d3",
+      "gzipEstimate": 79
+    },
+    {
+      "file": "firestore.rules",
+      "bytes": 44584,
+      "sha256": "811244df6729853b190d5bed2fe04f4f8997ff0daa6e1ff73ce4ce923db42686",
+      "gzipEstimate": 9166
+    },
+    {
+      "file": "index.html",
+      "bytes": 2354,
+      "sha256": "f0169d901bc699196b67f75aeb0d0ac5b20c539516aa65684a1a280443755a4d",
+      "gzipEstimate": 1027
+    },
+    {
+      "file": "manifest.webmanifest",
+      "bytes": 419,
+      "sha256": "5963f653bfc9f97e671fcb276eeb30e8664d215ded57d3013ae3aa848a69462d",
+      "gzipEstimate": 215
+    },
+    {
+      "file": "script.js",
+      "bytes": 415195,
+      "sha256": "8339293b83876536663140a72a5314c2f2adb39cb5d7d63760cc65db93fd9ee4",
+      "gzipEstimate": 123014
+    },
+    {
+      "file": "style.css",
+      "bytes": 96088,
+      "sha256": "e6e8321ba1b9ee79b608e41fb98c2c74b8561ffb091b2e7e5cae24674cdee342",
+      "gzipEstimate": 20884
+    },
+    {
+      "file": "sw.js",
+      "bytes": 2601,
+      "sha256": "a115c718e5f157d4d8522f2f2238a42041740976404042c9c7da115e07d51643",
+      "gzipEstimate": 1181
+    }
+  ],
+  "functions": [
+    {
+      "function": "sparkLoadLeaderboard",
+      "file": "script.js",
+      "line": 4807
+    },
+    {
+      "function": "publishCombinedRanking",
+      "file": "script.js",
+      "line": 5082
+    },
+    {
+      "function": "writeLatestResults",
+      "file": "script.js",
+      "line": 2039
+    },
+    {
+      "function": "resumeExamFromSaved",
+      "file": "script.js",
+      "line": 1774
+    },
+    {
+      "function": "resumeExtraExam",
+      "file": "script.js",
+      "line": 4702
+    },
+    {
+      "function": "saveResultToDb",
+      "file": "script.js",
+      "line": 5034
+    },
+    {
+      "function": "saveResultToCloud",
+      "file": "script.js",
+      "line": 2087
+    },
+    {
+      "function": "firstExperienceSnapshot",
+      "file": "script.js",
+      "line": 5065
+    },
+    {
+      "function": "saveExamState",
+      "file": "script.js",
+      "line": 790
+    },
+    {
+      "function": "contentHTML",
+      "file": "script.js",
+      "line": 1004
+    },
+    {
+      "function": "sanitizeQuestionRow",
+      "file": "script.js",
+      "line": 5063
+    },
+    {
+      "function": "practiceResultMistakes",
+      "file": "script.js",
+      "line": 5092
+    },
+    {
+      "function": "handleAuthSession",
+      "file": "script.js",
+      "line": 3099
+    },
+    {
+      "function": "assertExperienceAccess",
+      "file": "script.js",
+      "line": 4684
+    },
+    {
+      "function": "securityFlush",
+      "file": "script.js",
+      "line": 3878
+    }
+  ],
+  "testReports": {
+    "browser-results.json": {
+      "passed": 42,
+      "checks": [
+        "One persistent PNG app-icon loader replaces multiple boot spinners",
+        "Password eye toggles inside the right side of the input, preserving its value and accessible labels",
+        "First-login agreement saved before home",
+        "Home overview renders from owner cache immediately and exposes a manual cloud refresh",
+        "Six test categories and mobile layout",
+        "50-question random test, distribution, uniqueness, resume and permission-checked cloud review reconstruction",
+        "50-question section practice",
+        "AI set reuses timer, sections, scoring and results",
+        "Existing official test and result/group leaderboard transaction",
+        "Invite reads only after click, has copy/paste actions, and extra results are absent",
+        "Share your success button sits immediately above Logout; clicking opens the feedback form and submits it",
+        "Invite from a shared link applies without a profile code form",
+        "Home horizontal cards precede experiences and sanitize HTML",
+        "Same-version rules save, multiple notifications, edit reset and separate Invite notice saved",
+        "Admin notifications, credit amount settings and configurable security policy saved",
+        "Saved ON/OFF toggle, friendly duration units and custom-condition form round trip",
+        "Category and section editor is created only on click",
+        "Notification AI prompt download, JSON creation, selected edit, overwrite review and full export",
+        "Notification HTML white text is overridden by readable theme contrast",
+        "Approve/hide feedback and minimal public projection",
+        "AI importer saves bank and permission catalog atomically; question editor opens",
+        "Deleted set identity/number remain reserved and restoration advances its version",
+        "Additional official set creation, timed exam, latest result and ranking transaction",
+        "Retake is idempotent; published ranking stays stable and own live average updates",
+        "Original official set deletion preserves existing student results",
+        "Free AI access and unpublished bank rejected by client guard",
+        "Malformed importer input rejected and reading HTML sanitized",
+        "Japanese voice selection and two-play limit with a mock speech engine",
+        "File audio pause/resume counts once and navigation cleanup (mock Audio)",
+        "Approval leaves premium unchanged; separate verified activation credits Rs.50 each exactly once",
+        "Invite notification opens sharing dialog; icon warning stays visible during exams",
+        "App & rewards opens as collapsed cards with policy edited only in Security",
+        "Policy shortcut opens the single Security policy editor",
+        "Questions wait for explicit Apply filters",
+        "Admin home also displays horizontal announcements",
+        "Security event, five-condition atomic proof, daily counters, restriction reason and countdown linked",
+        "iPhone user-agent install instructions (not physical Safari)",
+        "Automatic blocks and alerts appear first; security lists wait for explicit clicks",
+        "Recently threshold-restricted account is visible in automatic block list",
+        "Individual and all-student history cleanup preserves latest event and active counters and writes audit",
+        "Bulk cleanup enforces exactly 100 deletions per run and resumes remaining entries",
+        "No browser runtime exceptions"
+      ],
+      "errors": [],
+      "mode": "Headless Edge, 390px viewport; local fake Firebase, transaction ordering enforced, speech mocked; no real Firebase or physical mobile device"
+    },
+    "advanced-results.json": {
+      "checks": [
+        "Home and test hub fit all seven requested viewport widths",
+        "Home fits 200% root text zoom at 320 pixels",
+        "Rich text preserves ruby/sup while removing executable nodes, URLs and handlers; plain mode escapes markup",
+        "Cold ranking view reads one snapshot and three own rows; warm view adds no reads or collection scans",
+        "Actual exam question and choice render safe HTML and furigana",
+        "Transient access read failure preserves checkpoint and selected answer",
+        "Retry restores answers and exam position after reconnect",
+        "Pending result survives a full app reload with the same account",
+        "Reconnect sync confirms once and removes the outbox only after successful commit",
+        "Mistake revision opens accessible wrong/skipped questions as an untimed practice",
+        "Bookmark search filters locally without additional Firestore calls",
+        "Verified admin can explicitly publish a snapshot using a lazy-loaded module",
+        "Admin furigana editor inserts escaped ruby with live preview",
+        "No uncaught browser exceptions"
+      ],
+      "passed": 14,
+      "errors": [],
+      "environment": "Headless Edge with fake Firebase; no physical Safari/Android or production access"
+    },
+    "firestore-emulator-results.json": {
+      "project": "demo-dream-japan-rules",
+      "emulator": "http://127.0.0.1:9191",
+      "checks": [
+        "Corrected full rules compile",
+        "Seed private emulator profiles",
+        "Own profile read allowed",
+        "Other student profile denied",
+        "Self premium escalation denied",
+        "Self admin escalation denied",
+        "Free active access probe allowed",
+        "Free premium probe denied",
+        "Blocked account probe denied",
+        "Student feedback submission allowed",
+        "Student self approval denied",
+        "Student public review write denied",
+        "Unverified admin denied",
+        "Verified admin review publish allowed",
+        "Public approved review read allowed",
+        "Referral registry/account linked creation allowed",
+        "Self reward balance edit denied",
+        "Student reward ledger write denied",
+        "Seed published free bank",
+        "Published free bank read allowed",
+        "Unpublished catalog denies bank despite bank flag",
+        "New login event and linked daily summary allowed",
+        "Five triggered custom rules validate within emulator limits",
+        "Five custom rules accept a subsequent same-window report",
+        "Forged summary-side custom counter denied",
+        "Forged proof-side counter denied even when summary agrees",
+        "Missing atomic proof denied for five custom conditions",
+        "Five custom conditions and capture restriction can trigger together",
+        "Five temporary custom restrictions validate",
+        "Temporary custom restriction denies protected access",
+        "Original result plus group leaderboard transaction allowed",
+        "Additional official latest result and derived rank allowed",
+        "Arbitrary additional leaderboard points denied",
+        "Three capture signals trigger default restriction",
+        "Recorded capture restriction denies server probe",
+        "Fifth capture raises the restriction without clearing count",
+        "Seventh capture raises the restriction to the third tier",
+        "Student cannot clear protected block/reset fields",
+        "Verified admin can clear restrictions without clearing daily counts",
+        "Admin reset reopens access probe",
+        "V2 rate limit rejects reports inside two seconds",
+        "V2 reports after three seconds succeed with admin offline",
+        "Admin saves multiple distinct announcements and invite notices",
+        "Student reads public announcement",
+        "Student reads own invite notification",
+        "Other student targeted warning is denied",
+        "Student cannot author notifications",
+        "Original legacy hourly event/summary remain allowed",
+        "Student cannot delete own security events",
+        "Verified admin deletes old event history",
+        "Latest linked event remains protected from admin history cleanup",
+        "Security summary/counters cannot be deleted by admin UI",
+        "Student cannot delete manual security action history",
+        "Verified admin deletes old manual action history",
+        "Deletion audit trail remains immutable",
+        "History cleanup does not unblock protected account",
+        "Ten history deletes and audit commit atomically within access-call limits",
+        "Owner cannot replace an approved request awaiting activation",
+        "Legacy approved requests remain resubmittable",
+        "Rejected request remains resubmittable",
+        "Five-day active premium can read premium AI bank",
+        "Expired premium student can still read published free AI bank",
+        "Expired premium cannot read premium AI bank",
+        "Even active premium cannot read unpublished AI bank",
+        "Unauthenticated ranking read denied",
+        "Student cannot publish ranking snapshot",
+        "Unverified administrator cannot publish ranking",
+        "Verified administrator can publish ranking",
+        "Student can read published snapshot",
+        "Oversized snapshot rejected",
+        "leaderboard unbounded student query denied",
+        "leaderboard oversized student query denied",
+        "leaderboard bounded student query allowed",
+        "leaderboardDecJan unbounded student query denied",
+        "leaderboardDecJan oversized student query denied",
+        "leaderboardDecJan bounded student query allowed",
+        "leaderboardAdditional unbounded student query denied",
+        "leaderboardAdditional oversized student query denied",
+        "leaderboardAdditional bounded student query allowed"
+      ],
+      "passed": 79,
+      "productionTouched": false
+    },
+    "build-browser-results.json": {
+      "passed": true,
+      "checks": [
+        "Hashed minified build loads",
+        "Agreement and login flow",
+        "Random test launches",
+        "Option selection works",
+        "No uncaught exceptions"
+      ],
+      "environment": "Headless Edge, compiled dist, fake Firebase, external network blocked"
+    }
+  }
+}

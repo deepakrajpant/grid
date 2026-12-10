@@ -1,0 +1,35 @@
+✔ unpaid and blocked users cannot get question banks (36.5787ms)
+✔ first paid browser binds; different browser is denied (9.0865ms)
+✔ pending payment cannot be submitted twice (5.1911ms)
+✔ students cannot grant themselves membership (3.8482ms)
+✔ verified admin approval activates access and binds payment browser together (5.1738ms)
+✔ different sized sets both normalize to 250 (9.0107ms)
+✔ section weights are preserved and partial marks are scaled (0.6321ms)
+✔ skipped questions count separately (0.5151ms)
+✔ invalid option and missing answers are rejected (1.5352ms)
+✔ legacy arrays normalize and keep stable ids (0.7695ms)
+✔ empty sets cannot divide by zero (0.5014ms)
+✔ hashed build HTML and service worker reference files present in dist (15.106ms)
+✔ install does not force activation; a busy exam tab defers the update (4.9283ms)
+✔ worker activation requires an idle response from every open tab (3.7097ms)
+✔ current transaction atomically writes latest summary, detailed review and group ranking (25.0596ms)
+✔ repeated same-attempt saves do not double-count or overwrite scores (17.1645ms)
+✔ older attempts do not replace a newer saved attempt (18.2238ms)
+✔ a blocked account cannot commit via the normal result flow (19.728ms)
+✔ parallel reads coalesce; UID and role isolate values; expiry and invalidation reload (7.8724ms)
+✔ an invalidated failed read cannot delete a newer successful entry (1.3355ms)
+✔ outbox survives reload, deduplicates attempts and separates accounts (1.1588ms)
+✔ separate outbox records keep concurrent tab results and only remove the chosen attempt (0.9758ms)
+✔ storage failures, corruption and capacity never silently erase pending results (1.3273ms)
+✔ clock moving backwards cannot increase remaining time; background wall time counts (0.6867ms)
+✔ combined rankings include lower-source positions; deterministic ties and retake totals (0.9576ms)
+✔ only recoverable service/network failures retry automatically (1.0143ms)
+✔ furigana markup escapes both word and reading; requires both fields (1.0755ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 396.2644

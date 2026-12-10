@@ -1,0 +1,48 @@
+/* Shared readable content and responsive controls, after the legacy theme. */
+:root{--focus-ring:#176276;--reading-size:1rem;--control-size:2.75rem}
+html{font-size:16px;-webkit-text-size-adjust:100%;scroll-padding-top:5rem}
+body{overflow-wrap:break-word;padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+button,input,textarea,select{font:inherit}
+input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:1rem}
+button,.btn,.nav-item{min-height:var(--control-size)}
+button{touch-action:manipulation}
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px}
+.skip-link{position:fixed;top:-6rem;left:1rem;background:#fff;color:#173d53;padding:1rem;z-index:20000}
+.skip-link:focus{top:1rem}
+.wrap,.q-card,.opt,.opt-tx,.home-tool-copy,.home-progress-copy,.home-collection-copy{min-width:0}
+.rich-content,.q-text,.passage,.opt-tx{font-size:var(--reading-size);line-height:1.95;overflow-wrap:anywhere;white-space:normal;max-width:100%}
+.rich-content p,.rich-preview p{margin-block:.5em}
+.rich-content ruby,.rich-preview ruby{ruby-position:over;ruby-align:center}
+.rich-content rt,.rich-preview rt{font-size:.6em;line-height:1.1}
+.rich-content rp,.rich-preview rp{font-size:.7em}
+.rich-content table,.rich-preview table{display:block;width:max-content;max-width:100%;overflow:auto;border-collapse:collapse}
+.rich-content td,.rich-content th,.rich-preview td,.rich-preview th{padding:.5rem;border:1px solid #adbcc4}
+.rich-content ul,.rich-content ol,.rich-preview ul,.rich-preview ol{padding-inline-start:1.5rem}
+.rich-content sup{vertical-align:super;font-size:.75em}.rich-content sub{vertical-align:sub;font-size:.75em}
+.q-card,.opt-tx,.passage{overflow:visible}
+.opt{align-items:center;padding-block:.8rem;text-align:left}
+.opt-ltr{flex-shrink:0}
+.sync-status{max-width:58rem;margin:1rem auto;padding:1rem;background:#fff8e5;color:#3e371f;border:1px solid #d4b875;border-radius:1rem;line-height:1.6}
+.sync-status button{padding:.5rem .8rem;margin:.35rem;border:1px solid #a99a73;border-radius:.5rem;background:#fff;color:#173d53;cursor:pointer}
+.pending-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border-top:1px solid #d4b875;padding-top:.5rem}.pending-row span{flex:1 1 10rem}
+.rich-editor{margin-block:1rem;line-height:1.7}.rich-editor summary{cursor:pointer;min-height:2.75rem;font-weight:700}.rich-editor label{display:block;margin-block:.75rem}
+.rich-preview{background:#f7fafb;padding:1rem;border:1px solid #b9cbd3;border-radius:.75rem;overflow-wrap:anywhere;line-height:2}
+.modal-card{max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.bottom-nav{padding-bottom:env(safe-area-inset-bottom)}
+.exam-bar{padding-top:env(safe-area-inset-top)}
+.home-kicker,.home-collection-eyebrow,.home-section-title>span,.home-status,.home-tool-copy>span,.home-quick-stats p>span,.home-footer p,.home-member{font-size:.75rem!important;line-height:1.5!important}
+.home-tool-copy strong,.home-text-button,.home-progress-copy p,.home-access p,.home-collection-copy>span:last-child{font-size:.875rem!important;line-height:1.6!important}
+.home-access h3,.home-progress-copy h3,.home-collection-copy strong{font-size:1rem!important}
+.home-series-button{min-height:6rem}.home-tool{height:auto!important}
+@media(max-width:540px){
+ .sync-status{margin:.65rem;padding:.85rem}.grid-2{grid-template-columns:minmax(0,1fr)}
+ .home-tools-grid{grid-template-columns:minmax(0,1fr)}
+ .home-member{white-space:normal;max-width:10rem}.home-intro{flex-wrap:wrap;gap:1rem}
+ .home-series-button{grid-template-columns:2rem minmax(0,1fr) 1.5rem;gap:.6rem}
+ .home-status{max-width:100%;white-space:normal}.home-access>div:nth-child(2){min-width:0!important;flex:1}
+ .home-quick-stats{gap:.5rem;flex-wrap:wrap}.exam-info{min-width:0}.exam-info b,.exam-info span{white-space:normal}
+ .exam-bar-inner{gap:.5rem}.steps{flex-wrap:wrap}.step{white-space:normal}
+ .modal-card{width:calc(100vw - 1rem);padding:1rem}.modal-actions{flex-wrap:wrap}.modal-actions .btn{flex:1 1 7rem}
+ .home-access-actions{margin-left:0!important;flex-wrap:wrap}.dj-install{max-height:55dvh;overflow-y:auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

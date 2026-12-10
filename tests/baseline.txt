@@ -1,0 +1,231 @@
+✔ unpaid and blocked users cannot get question banks (19.3151ms)
+✔ first paid browser binds; different browser is denied (4.1297ms)
+✔ pending payment cannot be submitted twice (2.3842ms)
+✔ students cannot grant themselves membership (2.0618ms)
+✔ verified admin approval activates access and binds payment browser together (2.5355ms)
+✔ different sized sets both normalize to 250 (6.8036ms)
+✔ section weights are preserved and partial marks are scaled (0.2715ms)
+✔ skipped questions count separately (0.2061ms)
+✔ invalid option and missing answers are rejected (0.6532ms)
+✔ legacy arrays normalize and keep stable ids (0.3514ms)
+✔ empty sets cannot divide by zero (0.1963ms)
+✔ there is no Cloud Functions import or invocation (7.7977ms)
+✖ unpaid student cannot start an exam (15.6842ms)
+✖ premium browser binding is created; another browser is rejected by normal UI (2.326ms)
+✖ student creates a premium request using an unpaid profile (3.5096ms)
+✖ old random-id pending requests also prevent another request (4.4926ms)
+✖ closed request can be replaced after rejection (1.7109ms)
+✖ student cannot approve premium in client flow (1.6811ms)
+✖ admin approves request, sets membership and browser in one transaction (2.3614ms)
+✖ grant custom duration, revoke and reset need no server function (1.8447ms)
+✖ exam preparation reads questions directly from Firestore (1.9438ms)
+✖ results, best score and leaderboard save atomically and retries are idempotent (2.7355ms)
+✖ invalid result is not committed (1.898ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 12
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 249.6924
+
+✖ failing tests:
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:25:1
+✖ unpaid student cannot start an exam (15.6842ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:25:62)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:26:1
+✖ premium browser binding is created; another browser is rejected by normal UI (2.326ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:26:103)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:27:1
+✖ student creates a premium request using an unpaid profile (3.5096ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:27:84)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:28:1
+✖ old random-id pending requests also prevent another request (4.4926ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:28:86)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:29:1
+✖ closed request can be replaced after rejection (1.7109ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:29:73)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:30:1
+✖ student cannot approve premium in client flow (1.6811ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:30:72)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:31:1
+✖ admin approves request, sets membership and browser in one transaction (2.3614ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:31:97)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:32:1
+✖ grant custom duration, revoke and reset need no server function (1.8447ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:32:90)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:33:1
+✖ exam preparation reads questions directly from Firestore (1.9438ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:33:83)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:35:1
+✖ results, best score and leaderboard save atomically and retries are idempotent (2.7355ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:35:105)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at Dream-Japan-v6.7.0\tests\firestore.test.cjs:36:1
+✖ invalid result is not committed (1.898ms)
+  evalmachine.<anonymous>:139
+  const PAGE_AUDIO = REPO_BASE + "audio/";
+                     ^
+  
+  ReferenceError: REPO_BASE is not defined
+      at evalmachine.<anonymous>:139:20
+      at Script.runInContext (node:vm:149:12)
+      at Object.runInContext (node:vm:301:6)
+      at setup (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:19:27)
+      at TestContext.<anonymous> (C:\Users\ACER\OneDrive\Documents\ChatGPT\Dream Japan Mock Test\Dream-Japan-v6.7.0\tests\firestore.test.cjs:36:58)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)

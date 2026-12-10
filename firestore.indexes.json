@@ -1,286 +1,6 @@
 {
   "indexes": [
     {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "premium.expiry",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "lastSeen",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "lastSeen",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "lastSeen",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.start",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "premium.start",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "users",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "directoryStudent",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "searchGrams",
-          "arrayConfig": "CONTAINS"
-        },
-        {
-          "fieldPath": "premium.start",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "results",
       "queryScope": "COLLECTION",
       "fields": [
@@ -296,6 +16,20 @@
     },
     {
       "collectionGroup": "questionReports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "extraQuestionReports",
       "queryScope": "COLLECTION",
       "fields": [
         {
@@ -325,12 +59,324 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "accessRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "premium.expiry",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "premium.expiry",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "premium.expiry",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "premium.expiry",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "lastSeen",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "lastSeen",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "lastSeen",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "lastSeen",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "premium.start",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "premium.start",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "premium.start",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "directoryStudent",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "searchGrams",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "premium.start",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
     {
       "collectionGroup": "jftoctnovset",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "jftoctnovset",
       "fieldPath": "questions",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "jftdecjanset",
+      "fieldPath": "rows",
       "indexes": []
     },
     {
@@ -339,28 +385,13 @@
       "indexes": []
     },
     {
-      "collectionGroup": "users",
-      "fieldPath": "bookmarks",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "appConfig",
-      "fieldPath": "sets",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "latestResults",
-      "fieldPath": "sections",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "resultReviews",
-      "fieldPath": "sections",
+      "collectionGroup": "aiMockTests",
+      "fieldPath": "rows",
       "indexes": []
     },
     {
       "collectionGroup": "aiMockTests",
-      "fieldPath": "rows",
+      "fieldPath": "questions",
       "indexes": []
     },
     {
@@ -369,48 +400,18 @@
       "indexes": []
     },
     {
+      "collectionGroup": "pastQuestionBanks",
+      "fieldPath": "questions",
+      "indexes": []
+    },
+    {
       "collectionGroup": "officialExtraBanks",
       "fieldPath": "rows",
       "indexes": []
     },
     {
-      "collectionGroup": "appConfig",
-      "fieldPath": "byId",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "extraResults",
-      "fieldPath": "sections",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "latestExtraOfficialResults",
-      "fieldPath": "sections",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "securityActivity",
-      "fieldPath": "spark",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "events",
-      "fieldPath": "eventDetails",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "studentFeedback",
-      "fieldPath": "text",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "publicReviews",
-      "fieldPath": "text",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "appNotifications",
-      "fieldPath": "message",
+      "collectionGroup": "officialExtraBanks",
+      "fieldPath": "questions",
       "indexes": []
     }
   ]

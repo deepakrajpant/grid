@@ -1,7 +1,9 @@
 /* ============================================================
-   Dream Japan — JFT Mock Test (3-file SPA)
-   v6.6.0 — additive static / Firestore update
+   Dream Japan — JFT Mock Test (modular static SPA)
+   v6.7.0 — recovery, bounded rankings and safe rich text
    ============================================================ */
+import { createReadCache, createOutbox, isRetryable, remainingSeconds, combineRankings, richHTML, rubyMarkup } from "./modules/runtime.js?v=6.7.0";
+import { installEnhancements } from "./modules/enhancements.js?v=6.7.0";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
@@ -183,19 +185,10 @@ const fastReads=new Map(),fastJobs=new Map(),warmMedia=new Map();
 const EXAM_SNAPSHOT_KEY=EXAM_STATE_KEY+"_questions";
 let savedSnapshotFor="";
 function readScope(key){return `${state.user?.uid||"guest"}:${state.isAdmin?"admin":"student"}:${key}`;}
-function memoRead(key,loader,ttl=15000){
- const scoped=readScope(key),entry=fastReads.get(scoped),now=Date.now();
- if(entry && (entry.pending || now-entry.time<ttl))return entry.promise;
- const next={pending:true,time:now,promise:null};
- next.promise=Promise.resolve().then(loader).then(value=>{next.pending=false;next.time=Date.now();return value;},error=>{if(fastReads.get(scoped)===next)fastReads.delete(scoped);throw error;});
- fastReads.set(scoped,next);
- if(fastReads.size>128){for(const [oldKey,oldEntry] of fastReads){if(!oldEntry.pending){fastReads.delete(oldKey);break;}}}
- return next.promise;
-}
-function clearFastReads(...keys){
- if(!keys.length){fastReads.clear();return;}
- for(const key of keys)fastReads.delete(readScope(key));
-}
+const scopedReads=createReadCache({scope:()=>readScope('').slice(0,-1),entries:fastReads});
+function memoRead(key,loader,ttl=15000){return scopedReads.read(key,loader,ttl);}
+function clearFastReads(...keys){scopedReads.clear(...keys);for(const key of keys)fastReads.delete(readScope(key));if(!keys.length)fastReads.clear();}
+
 function onceJob(key,work){
  const scoped=readScope(key);if(fastJobs.has(scoped))return fastJobs.get(scoped);
  const job=Promise.resolve().then(work).finally(()=>{if(fastJobs.get(scoped)===job)fastJobs.delete(scoped);});
@@ -542,7 +535,8 @@ async function resetPassword(email) {
   try { await sendPasswordResetEmail(auth, email); toast("Reset link sent", "ok"); }
   catch (e) { toast("Failed: " + e.message, "err"); }
 }
-async function logout() {
+async function logout({force=false}={}) {
+  if(!force&&state.user){try{const pending=outboxFor().list();if(pending.length){modal('Unsynced results', '<p>Export or sync pending results before signing out. Signing out clears private browser data.</p>',[{label:'Keep signed in',cls:'btn-ghost'},{label:'Export results',keepOpen:true,onClick:()=>downloadJSON('dream-japan-pending-results.json',pending)},{label:'Sign out and clear',cls:'btn-danger',onClick:()=>logout({force:true})}]);return;}}catch(error){toast(error.message,'err');}}
   await securityLogOut();
   clearFastReads();warmMedia.clear();
   if (state._lockTick) { clearInterval(state._lockTick); state._lockTick = null; }
@@ -683,7 +677,7 @@ function buildSets(rows) {
     sec.questions.push({
       id: row.id, set: row.set, section: row.section, q: row.question, p: row.passage || null,
       marks: Number(row.marks)>0&&Number(row.marks)<=250 ? Number(row.marks) : sec.marks,
-      explanation: String(row.explanation || ""),
+      explanation: String(row.explanation || ""), format:row.format||{},
       img: row.image ? (row.image.startsWith("scene:") ? sceneData(row.image.slice(6)) : resolveUrl(row.image)) : null,
       au: row.audio || null,
       o: [row.A, row.B, row.C, row.D],
@@ -804,7 +798,8 @@ function saveExamState(ex) {
    answers:ex.sections.map(s=>s.questions.map(q=>q.sel??null)),
    played:ex.sections.map(s=>s.questions.map(q=>q.played||0)),
    locked:ex.sections.map(s=>s.questions.map(q=>!!q.locked))}));
- }catch{}
+  state.checkpointError='';
+ }catch(error){state.checkpointError='Saved answers could not be updated. Keep this tab open and export before leaving.';if(!state.checkpointWarning){state.checkpointWarning=true;toast(state.checkpointError,'err');}}
 }
 function loadExamState(){
  try{
@@ -814,7 +809,7 @@ function loadExamState(){
   return saved;
  }catch{return null;}
 }
-function clearExamState() { savedSnapshotFor="";try {djSessionStorage.removeItem(EXAM_STATE_KEY);djSessionStorage.removeItem(EXAM_SNAPSHOT_KEY);}catch{} }
+function clearExamState() { savedSnapshotFor="";state.checkpointError='';state.checkpointWarning=false;try {djSessionStorage.removeItem(EXAM_STATE_KEY);djSessionStorage.removeItem(EXAM_SNAPSHOT_KEY);}catch{} }
 function saveResult(res) { try { djSessionStorage.setItem(RESULT_KEY, JSON.stringify({...res,ownerUid:state.user?.uid})); } catch {} }
 function loadResult() {
   try { const raw=djSessionStorage.getItem(RESULT_KEY);
@@ -863,6 +858,7 @@ function render() {
   root.innerHTML = html;
   securityProtect(root);
   postRender();bindMedia();updateInstallBanner();bindFastButtons(root);bindAddedFeatures();updateRenewalNotice();experienceAfterRender();
+  enhancements.afterRender();
   void loadRouteData();
 }
 
@@ -1004,22 +1000,9 @@ function renderSets() {
       </button>`).join("")}
   </div>${bottomNavHTML("tests")}`;
 }
-function passageHTML(value){
- const template=document.createElement("template");template.innerHTML=String(value||"");
- const tags=new Set("P BR DIV SPAN B STRONG I EM U S MARK SMALL SUB SUP RUBY RT RP UL OL LI BLOCKQUOTE TABLE THEAD TBODY TR TH TD H3 H4 FONT".split(" "));
- const properties=new Set(["color","background-color","font-weight","font-style","text-decoration","text-decoration-line","text-align","font-size"]);
- function clean(parent){for(const node of [...parent.childNodes]){
-  if(node.nodeType===8){node.remove();continue;}if(node.nodeType!==1)continue;
-  if(["SCRIPT","STYLE","IFRAME","OBJECT","EMBED","SVG","MATH","TEMPLATE"].includes(node.tagName)){node.remove();continue;}
-  clean(node);
-  if(!tags.has(node.tagName)){node.replaceWith(...node.childNodes);continue;}
-  const styles=[];for(const property of properties){const v=node.style.getPropertyValue(property);if(v && !/url|expression|var\(/i.test(v) && (property!=="font-size" || /^(?:\d{1,2}(?:\.\d+)?(?:px|pt)|[12](?:\.\d+)?em|small|medium|large)$/.test(v)))styles.push([property,v]);}
-  const color=node.tagName==="FONT"?node.getAttribute("color"):null;
-  for(const a of [...node.attributes])node.removeAttribute(a.name);
-  for(const [property,v] of styles)node.style.setProperty(property,v);
-  if(color && CSS.supports("color",color))node.style.color=color;
- }}clean(template.content);return template.innerHTML;
-}
+function passageHTML(value,mode='auto'){return richHTML(value,mode);}
+function contentHTML(value,format,field){return richHTML(value,format?.[field]||'auto');}
+
 function questionActions(){const sourceExam=state.practice||state.exam;if(sourceExam?.sections[sourceExam.si]?.questions[sourceExam.qi]?.extraBankId)return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button></div>`;if(state.exam?.set?.idx>12)return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button></div>`;return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button><button type="button" class="question-tool" data-bookmark="current">Bookmark</button></div>`;}
 function showPreparing(title,detail){modal(title,`<div class="preparing-panel" role="status" aria-live="polite"><div class="prep-orbit"><span><img class="app-brand-image" src="./icons/icon-512.png" alt="Dream Japan"></span></div><p>${esc(detail)}</p><div class="prep-track"><i></i></div><small>Please wait a moment</small></div>`,[]);}
 function sectionPercent(section){const items=section.items||[];return items.length?Math.round(items.filter(it=>it.yourAns!=null&&it.yourAns===it.correctAns).length/items.length*100):0;}
@@ -1094,6 +1077,7 @@ const idx = Number(state.params.set || 0) + 1;
 function renderExam() {
   if (!state.exam) {
     const saved = loadExamState();
+    if(state.resumeError)return renderResumeRecovery();
     if (saved) {
       setTimeout(() => resumeExamFromSaved(saved), 0);
       return renderLoading();
@@ -1113,7 +1097,7 @@ function renderExam() {
   const optsHTML = q.o.slice(0, q.o[3] ? 4 : 3).map((t, i) => `
     <button class="opt ${q.sel === i ? "sel" : ""}" data-opt="${i}" aria-pressed="${q.sel===i}">
       <div class="opt-ltr">${"ABCD"[i]}</div>
-      <div class="opt-tx">${esc(t)}</div>
+      <div class="opt-tx">${contentHTML(t,q.format,"ABCD"[i])}</div>
     </button>`).join("");
 
   return `<div class="exam-bar"><div class="exam-bar-inner">
@@ -1139,8 +1123,8 @@ function renderExam() {
         <span class="q-num">Q ${ex.qi + 1} of ${sec.questions.length}</span>
         <span class="q-tag">${esc(sec.short)}</span>
       </div>
-      <div class="q-text">${esc(q.q)}</div>
-      ${q.p ? `<div class="passage">${passageHTML(q.p)}</div>` : ""}
+      <div class="q-text">${contentHTML(q.q,q.format,"question")}</div>
+      ${q.p ? `<div class="passage">${contentHTML(q.p,q.format,"passage")}</div>` : ""}
       ${mediaHTML}
       <div class="opts" id="opts">${optsHTML}</div>${questionActions()}
     </div>
@@ -1243,7 +1227,7 @@ function renderReview() {
         ${items.map(it => `
           <div class="card q-card mb-1" data-dj-set="${Number(r.setIdx)}" data-dj-question="${esc(SECTIONS.find(section=>section.short===s.short)?.key || "")}:${Number(it.idx)+1}" style="border-left:4px solid ${it.yourAns === it.correctAns ? "var(--green)" : "var(--red)"}">
             <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px">Q${it.idx + 1}${it.yourAns == null ? " · not answered" : ""}</div>
-            <div class="q-text">${esc(it.q)}</div>${it.p ? `<div class="passage">${passageHTML(it.p)}</div>` : ""}
+            <div class="q-text">${contentHTML(it.q,it.format,"question")}</div>${it.p ? `<div class="passage">${contentHTML(it.p,it.format,"passage")}</div>` : ""}
             ${it.img ? `<img src="${esc(it.img)}" loading="lazy" style="width:100%;border-radius:10px;margin-bottom:8px" onerror="this.style.display='none'">` : ""}
             ${it.au && !it.au.startsWith("tts:") ? nativeAudioMarkup(it.au) : ""}
             
@@ -1252,9 +1236,9 @@ function renderReview() {
               const isC = i === it.correctAns, isY = i === it.yourAns;
               const style = isC ? "background:#d1fae5;border-color:var(--green)" : (isY && !isC ? "background:#fee2e2;border-color:var(--red)" : "");
               return `<div style="padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-top:6px;font-size:12.5px;${style}">
-                ${"ABCD"[i]}. ${esc(txt)} ${isC ? " Correct" : ""} ${isY && !isC ? " Your answer" : ""}</div>`;
+                ${"ABCD"[i]}. ${contentHTML(txt,it.format,"ABCD"[i])} ${isC ? " Correct" : ""} ${isY && !isC ? " Your answer" : ""}</div>`;
             }).join("")}
-            ${it.explanation ? `<p class="muted small mt-2">${esc(it.explanation)}</p>` : ""}
+            ${it.explanation ? `<div class="muted rich-content mt-2">${contentHTML(it.explanation,it.format,"explanation")}</div>` : ""}
           </div>`).join("")}`;
     }).join("")}
   </div>`;
@@ -1357,20 +1341,20 @@ function renderBookmarks() {
       const sec = set.sections.find(s => s.key === bm.section); if (!sec) return "";
       const q = bm.id ? sec.questions.find(q=>q.id===bm.id) : sec.questions[bm.qi];
       if (!q) return `<div class="card mb-1 flex-between"><span>Set ${set.number} · Question unavailable</span><button class="btn btn-sm btn-ghost" data-rm-bm="${i}">Remove</button></div>`;
-      return `<div class="card q-card mb-1" data-dj-set="${Number(bm.set)}" data-dj-question="${esc(sec.key)}:${Number(q.originalIndex ?? bm.qi)+1}">
+      return `<div class="card q-card bm-card mb-1" data-dj-set="${Number(bm.set)}" data-dj-question="${esc(sec.key)}:${Number(q.originalIndex ?? bm.qi)+1}">
         <div class="flex-between mb-1">
           <span class="badge badge-info">Set ${set.number} · ${sec.short}</span>
           <button class="btn btn-sm btn-ghost" data-rm-bm="${i}">Remove</button>
         </div>
-        <div style="font-size:13.5px;line-height:1.5;margin-bottom:8px">${esc(q.q)}</div>${previewMedia(q)}
+        <div style="font-size:13.5px;line-height:1.5;margin-bottom:8px">${contentHTML(q.q,q.format,"question")}</div>${previewMedia(q)}
         ${q.o.map((t, oi) => t ? `<div style="padding:7px 10px;font-size:12px;color:var(--muted);border-radius:6px;margin-top:4px;${oi === q.a ? "background:#d1fae5;color:#047857;font-weight:700" : ""}">
-          ${"ABCD"[oi]}. ${esc(t)} ${oi === q.a ? "" : ""}</div>` : "").join("")}
+          ${"ABCD"[oi]}. ${contentHTML(t,q.format,"ABCD"[oi])} ${oi === q.a ? "" : ""}</div>` : "").join("")}
       </div>`;
     }).join("")}
   </div>`;
 }
 
-function renderLeaderboard(){const rows=state.combinedLeaderboard||[];return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost" data-go="home">← Home</button><div class="dj-lb-hero"><h2>Dream Japan Top 20</h2><p>December – January + October – November</p></div><p class="muted mb-2">Average percentage of the latest attempt on each completed official set. Unattempted sets are excluded. Ties: more completed sets, less time, then student ID. Results may take up to 5 minutes to refresh.</p><div class="card">'+(rows.length?rows.map((u,i)=>'<div class="lb-row"><div class="lb-rank '+(['gold','silver','bronze'][i]||'')+'">'+(i+1)+'</div><div class="lb-info"><b>'+esc(u.name)+'</b><span>'+u.setCount+' sets completed</span></div><div class="lb-score">'+Number(u.averagePercentage).toFixed(2)+'%</div></div>').join(''):'<div class="empty">'+(state.leaderboardError||'No scores available yet.')+'</div>')+'</div><button class="btn btn-ghost" id="refreshCombined">Refresh</button></main>'+bottomNavHTML('tests');}
+function renderLeaderboard(){const rows=state.combinedLeaderboard||[];return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost" data-go="home">← Home</button><div class="dj-lb-hero"><h2>Dream Japan Top 20</h2><p>December – January + October – November</p></div><p class="muted mb-2">Average percentage of the latest attempt on each completed official set. Unattempted sets are excluded. Ties: more completed sets, less time, then student ID. Published by the administrator. Scores submitted afterwards appear in the next publication.</p><div class="card">'+(rows.length?rows.map((u,i)=>'<div class="lb-row"><div class="lb-rank '+(['gold','silver','bronze'][i]||'')+'">'+(i+1)+'</div><div class="lb-info"><b>'+esc(u.name)+'</b><span>'+u.setCount+' sets completed</span></div><div class="lb-score">'+Number(u.averagePercentage).toFixed(2)+'%</div></div>').join(''):'<div class="empty">'+esc(state.leaderboardError||'No ranking snapshot has been published yet.')+'</div>')+'</div><p class="muted small">Published: '+esc(state.leaderboardPublishedAt?new Date(state.leaderboardPublishedAt).toLocaleString():'Not yet')+'</p><p class="small">'+(state.ownRanking?'Your current average: '+state.ownRanking.averagePercentage.toFixed(2)+'% · '+state.ownRanking.setCount+' sets. Overall rank outside the published Top 20 is not calculated.':'Complete an official practice test to see your average.')+'</p><button class="btn btn-ghost" id="refreshCombined">Refresh</button>'+(state.isAdmin?'<button class="btn btn-primary" id="publishRanking">Publish current Top 20</button><p class="muted small">This explicit admin action scans all three source rankings once. Student views never scan them.</p>':'')+'</main>'+bottomNavHTML('tests');}
 
 /* ============ ADMIN ============ */
 let adminTab = "overview";
@@ -1764,6 +1748,7 @@ async function beginExam(setIdx, force = false) {
       ]);
       return;
     }
+    if(loadExamState()&&!force&&!await confirmAction('Starting a new test replaces this tab’s saved checkpoint. Export or resume it first if needed. Continue?'))return;
     showPreparing("Preparing your exam", "Getting your questions ready…");
     try {
       if (!await ensureSetAccess(idx)) return;
@@ -1790,7 +1775,7 @@ async function resumeExamFromSaved(saved) {
   return onceJob("resumeExam", async () => {
     if (saved.snapshot?.idx > 12) return resumeExtraExam(saved);
     const idx = saved.setIdx + 1;
-    const failure = () => {clearExamState(); replaceNavigate("sets", {group:groupFor(idx)});};
+    const failure = () => {state.resumeError="This saved test is unavailable or its published version changed. Your checkpoint is retained. Contact support or start a new test.";replaceNavigate("sets", {group:groupFor(idx)});};
     try {
       if (saved.uid !== state.user?.uid) return failure();
       if (!await ensureSetAccess(idx)) return failure();
@@ -1808,12 +1793,12 @@ async function resumeExamFromSaved(saved) {
       }));
       const si = saved.si || 0;
       state.exam = {set,setIdx:saved.setIdx,attemptId:saved.attemptId,sections,si,qi:saved.qi||0,
-        left:Math.max(0,set.duration*60-(Date.now()-saved.startedAt)/1000),paused:false,
+        left:Math.max(0,Math.min(saved.left??Infinity,set.duration*60-(Date.now()-saved.startedAt)/1000)),paused:false,
         answeredCount:sections[si].questions.filter(q => q.sel !== undefined).length,
         maxReachable:saved.maxReachable||0,startedAt:saved.startedAt};
       startTimer();
       render();
-    } catch (error) {failure(); toast(error.message,"err");}
+    } catch (error) {showResumeRecovery(error);}
   });
 }
 function startTimer() {
@@ -1830,7 +1815,7 @@ function startTimer() {
 }
 
 function tick() {
-  if(state.exam&&!examAccessAllowed(state.exam.set)){const premium=state.exam.set.access!=="free"&&!hasPremium();clearInterval(state._tick);stopAudio();state.exam=null;clearExamState();navigate(premium?"premium":"tests");return;}
+  if(state.exam&&!examAccessAllowed(state.exam.set)){const premium=state.exam.set.access!=="free"&&!hasPremium();saveExamState(state.exam);clearInterval(state._tick);stopAudio();state.exam=null;navigate(premium?"premium":"tests");return;}
   const ex = state.exam;
   if (!ex) { clearInterval(state._tick); return; }
   if (ex.paused) {
@@ -1838,8 +1823,7 @@ function tick() {
     state._perfLeftAtStart = ex.left;
     return;
   }
-  const elapsedSec = (Date.now()-ex.startedAt)/1000;
-  ex.left = Math.max(0, ex.set.duration*60-elapsedSec);
+  ex.left = remainingSeconds(ex,{anchorLeft:state._perfLeftAtStart,anchorMono:state._perfStart});
   const el = $("timerDisplay");
   if (el) {
     const secs = Math.ceil(ex.left);
@@ -1976,7 +1960,7 @@ async function finishExam() {
   let score = 0, correct = 0, unanswered = 0;
   const sections = ex.sections.map(s => {
     const items = s.questions.map((q, idx) => ({
-      idx, q: q.q, p: q.p, img: q.img, au: q.au, o: q.o, explanation:q.explanation || "",
+      idx, q: q.q, p: q.p, img: q.img, au: q.au, o: q.o, format:q.format||{}, explanation:q.explanation || "",
       ...(q.extraBankId?{sourceId:q.extraBankId,questionId:q.id}:{}),
       correctAns: q.a, yourAns: q.sel
     }));
@@ -2013,7 +1997,8 @@ async function finishExam() {
   saveResult(result);
   if (result.setIdx <= 12) state.results = latestBySet([result, ...state.results]);
   saveLocalAttempts();
-  clearExamState();
+  const queued=queueResult(result);
+  if(queued)clearExamState();
   invalidateResultsCache(state.user.uid);   // force re-fetch next visit
 
   state._submitting=false;
@@ -2099,7 +2084,7 @@ async function writeLatestResults(uid, incoming) {
   });
 }
 
-async function saveResultToDb(result) {
+async function saveResultToCloud(result) {
   if (result.setIdx > 12) return result.source==='official'?saveAdditionalOfficialResult(result):saveExtraResult(result);
   return onceJob(`save-result:${result.attemptId}`, async () => {
     const uid = requireSession();
@@ -2110,6 +2095,7 @@ async function saveResultToDb(result) {
     clearFastReads("spark-combined-ranking");loadedViews.delete(`${uid}:combined-leaderboard`);
     if (state.user?.uid !== uid) return;
     const saved = latest.find(row => row.setIdx === result.setIdx);
+    if(saved?.attemptId!==result.attemptId)throw Object.assign(new Error("A newer result is saved. Export this pending attempt before removing it."),{code:"failed-precondition"});
     state.results = latestBySet([...latest, ...state.results.filter(row => row.attemptId !== result.attemptId)]);
     saveLocalAttempts();
     if (saved?.attemptId === result.attemptId && loadResult()?.attemptId === result.attemptId) saveResult({...result,...saved,sections:result.sections});
@@ -2382,7 +2368,7 @@ function renderPracticeScreen() {
   const optsHTML = q.o.slice(0, q.o[3] ? 4 : 3).map((t, i) => `
     <button class="opt ${q.sel === i ? "sel" : ""}" data-popt="${i}" aria-pressed="${q.sel===i}">
       <div class="opt-ltr">${"ABCD"[i]}</div>
-      <div class="opt-tx">${esc(t)}</div>
+      <div class="opt-tx">${contentHTML(t,q.format,"ABCD"[i])}</div>
     </button>`).join("");
   const isLast = pr.qi === sec.questions.length - 1;
   root.innerHTML = `
@@ -2403,8 +2389,8 @@ function renderPracticeScreen() {
           <span class="q-num">Q ${pr.qi + 1} of ${sec.questions.length}</span>
           <span class="q-tag">${esc(sec.short)}</span>
         </div>
-        <div class="q-text">${esc(q.q)}</div>
-        ${q.p ? `<div class="passage">${passageHTML(q.p)}</div>` : ""}
+        <div class="q-text">${contentHTML(q.q,q.format,"question")}</div>
+        ${q.p ? `<div class="passage">${contentHTML(q.p,q.format,"passage")}</div>` : ""}
         ${mediaHTML}
         <div class="opts">${optsHTML}</div>${questionActions()}
       </div>
@@ -2832,6 +2818,7 @@ async function saveQ(original, isEdit) {
     explanation:$("qeExplain").value.trim()
   };
   for (const key of "ABCD") row[key] = $(`qe${key}`).value.trim();
+  Object.assign(row,sanitizeQuestionRow(row));
   if (!validQuestion(row)) return toast("Check the question, options, correct answer and marks.","err");
   try {
     const source = original?.set || row.set;
@@ -2907,7 +2894,7 @@ async function importJSON() {
       const idx = GROUPS[group].first+number-1;
       if (!Number.isInteger(number) || number<1 || number>6) throw new Error("Each set number must be between 1 and 6.");
       validateRawQuestion(source);
-      const row = normalizeRow(source);
+      const row = sanitizeQuestionRow(normalizeRow(source));
       if (!row) throw new Error("Invalid question row.");
       row.set=idx;row.id ||= uuid();
       if (!validQuestion(row)) throw new Error(`Invalid question in set ${number}. Check its section, answer, options and marks.`);
@@ -3056,7 +3043,7 @@ async function freshProfile() {
     state.profile = {uid, ...snap.data()};
     saveProfileCache(uid, state.profile);
     return state.profile;
-  }, 0);
+  }, 1000);
 }
 
 async function ensureSetAccess(idx,profile){if(!defaultSets[idx])throw Error('Invalid mock test set');profile ||= await assertExperienceAccess();await readCatalog(true);if(!visibleSet(idx)){comingSoon();return false;}if(state.isAdmin)return true;if(profile.status!=='active'||securityIsBlocked(profile))throw Error('This account is unavailable.');if(setMeta(idx).access==='free')return true;await checkFreeAccess(profile);return true;}
@@ -3115,6 +3102,8 @@ async function handleAuthSession(user) {
   resetExperienceSession();
   experienceConfig={...EXPERIENCE_DEFAULTS};state.authoritativeProfile=false;state.accountLoadError=null;
   const previousUid = state.user?.uid;
+  stopResultSync();
+  if(previousUid&&previousUid!==user?.uid){try{outboxFor(previousUid).clear();djLocalStorage.removeItem("dj_ranking_v1:"+previousUid);}catch{}}
   clearInterval(presenceTimer);
   clearInterval(state._tick);
   clearInterval(state._lockTick);
@@ -3128,13 +3117,14 @@ async function handleAuthSession(user) {
   adminQuestionGroup=OCT;adminQuestionSet=1;adminTab="overview";
   clearStudentPages();
   if (previousUid && previousUid !== user?.uid) {
+    try{djLocalStorage.removeItem('dj_attempt_history_'+previousUid);}catch{}
     clearProfileCache();
     clearExamState();
     clearResult();
     invalidateResultsCache(previousUid);
   }
   Object.assign(state, {user,profile:null,isAdmin:false,sets:[],results:[],plans:[],leaderboards:{},exam:null,
-    practice:null,_allStudents:null,_allQs:null,_paymentDraft:null});
+    practice:null,_allStudents:null,_allQs:null,_paymentDraft:null,combinedLeaderboard:[],leaderboardPublishedAt:null,ownRanking:null,resumeError:null});
   if (!user) {
     closeModal();
     const {screen} = parseHash();
@@ -3234,7 +3224,7 @@ async function checkFreeAccess(profile) {
   if (securityIsBlocked(current)) throw new Error("This account is restricted.");
   if (!activeProfile(current)) throw new Error("An active premium plan is required.");
   const browser = deviceId();
-  return onceJob("browser-access", async () => {
+  return memoRead("browser-access", async () => {
     const ref = doc(db, "deviceBindings", uid);
     const binding = await getDocFromServer(ref);
     if (state.user?.uid !== uid) throw new Error("Please sign in again");
@@ -3440,7 +3430,7 @@ async function openPayment(planId){
  }}]);
  $("copyEsewa").onclick=()=>copyText(appConfig.esewaNumber||"");$("copyEmail").onclick=()=>copyText(email);
 }
-function questionPreview(row){const q=buildSets([row])[row.set-1]?.sections.find(s=>s.key===row.section)?.questions[0];if(!q)return "Invalid question";return `<article class="q-card"><p class="muted">Set ${setNumber(row.set)} · ${esc(row.section)}</p><div class="q-text">${esc(q.q)}</div>${q.p?`<div class="passage">${passageHTML(q.p)}</div>`:""}${previewMedia(q)}<div class="opts">${q.o.map((v,i)=>v?`<div class="opt ${i===q.a?"sel":""}"><div class="opt-ltr">${"ABCD"[i]}</div><div class="opt-tx">${esc(v)}</div></div>`:"").join("")}</div><p class="muted small">Admin answer: ${esc(row.answer)}</p>${q.explanation ? `<p class="small">${esc(q.explanation)}</p>` : ""}</article>`;}
+function questionPreview(row){const q=buildSets([row])[row.set-1]?.sections.find(s=>s.key===row.section)?.questions[0];if(!q)return "Invalid question";return `<article class="q-card"><p class="muted">Set ${setNumber(row.set)} · ${esc(row.section)}</p><div class="q-text">${contentHTML(q.q,q.format,"question")}</div>${q.p?`<div class="passage">${contentHTML(q.p,q.format,"passage")}</div>`:""}${previewMedia(q)}<div class="opts">${q.o.map((v,i)=>v?`<div class="opt ${i===q.a?"sel":""}"><div class="opt-ltr">${"ABCD"[i]}</div><div class="opt-tx">${contentHTML(v,q.format,"ABCD"[i])}</div></div>`:"").join("")}</div><p class="muted small">Admin answer: ${esc(row.answer)}</p>${q.explanation ? `<div class="rich-content">${contentHTML(q.explanation,q.format,"explanation")}</div>` : ""}</article>`;}
 function previewSet(){const rows=state._visibleQs||[];if(!rows.length)return toast("No questions to preview","warn");modal("Set preview",rows.map(questionPreview).join(""));bindMedia();}
 const MAX_BANK_BYTES = 700000;
 
@@ -3829,11 +3819,11 @@ function securityRefreshAccess(profile) {
   closeModal();
   document.querySelector("dialog.image-viewer[open]")?.close();
   if (blocked) {
+    if(state.exam)saveExamState(state.exam);
     if (state.exam) releaseExamLock(state.exam.setIdx);
     clearInterval(state._tick);
     clearInterval(state._lockTick);
     stopAudio();
-    clearExamState();
     clearResult();
     questionCache.clear();
     clearFastReads();
@@ -4651,7 +4641,7 @@ function securityLoadHistory(source,root,button,actions,captureTotals) {
 /* ============ INIT ============ */
 clearQCache();
 initHistory();
-if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").then(reg=>enhancements.watchWorker(reg)).catch(console.warn),{once:true});
 
 // Refresh expiry notices while the app is open, and when returning to the tab.
 setInterval(updateRenewalNotice, 30000);
@@ -4678,19 +4668,21 @@ async function loadExperienceSession(retry=false){
  if(experienceSession?.uid===uid&&!retry)return experienceSession.pending;
  for(const stop of experienceSession?.stops||[])stop();
  const s=experienceSession={uid,ready:false,stops:[],reviews:[],notifications:[],ai:[],referral:null};
- s.pending=(async()=>{try{const [config,agreement]=await Promise.all([getDocFromServer(doc(db,'appConfig','experience')),getDocFromServer(doc(db,'users',uid,'agreements','current'))]);if(experienceSession!==s)return;experienceConfig={...EXPERIENCE_DEFAULTS,...config.data()};applyExperienceLabels();s.agreement=agreement.data();s.ready=true;void applyInviteLink(s);
-  s.stops.push(onSnapshot(doc(db,'appConfig','experience'),{includeMetadataChanges:true},snap=>{if(experienceSession!==s||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;experienceConfig={...EXPERIENCE_DEFAULTS,...snap.data()};applyExperienceLabels();if(s.agreement?.version<(experienceConfig.requiredRulesVersion||experienceConfig.rulesVersion)){stopAudio();if(state.exam){saveExamState(state.exam);clearInterval(state._tick);}closeModal();render();}},e=>console.warn('Rules update unavailable',e.code)));
+ s.pending=(async()=>{try{const [config,agreement]=await Promise.all([firstExperienceSnapshot(s),getDocFromServer(doc(db,'users',uid,'agreements','current'))]);if(experienceSession!==s)return;experienceConfig={...EXPERIENCE_DEFAULTS,...config.data()};applyExperienceLabels();s.agreement=agreement.data();s.ready=true;void applyInviteLink(s);
+  
   // Optional content never delays the account gate or home render.
-  void getDocs(query(collection(db,'publicReviews'),orderBy('publishedAt','desc'),limit(12))).then(snap=>{if(experienceSession!==s)return;s.reviews=snap.docs.map(d=>({id:d.id,...d.data()}));mountFeedback();}).catch(()=>{});
-  s.noticeChannels=new Map();for(const target of ['all',uid])s.stops.push(onSnapshot(query(collection(db,'appNotifications'),where('targetUid','==',target),where('active','==',true),limit(100)),snap=>{if(experienceSession!==s)return;s.noticeChannels.set(target,snap.docs.map(d=>({id:d.id,...d.data()})));s.notifications=[...s.notifications.filter(n=>n.localSecurity),...[...s.noticeChannels.values()].flat()];s.noticeError='';mountNotifications();mountHomeNotices();},e=>{s.noticeError=e.code||e.message;console.warn('Notifications unavailable',e.code);toast('Updates could not load. Check your connection and retry.','warn');}));
+  void memoRead('public-reviews',async()=>{const cached=await publicCache('reviews');if(cached)return cached;const snap=await getDocs(query(collection(db,'publicReviews'),orderBy('publishedAt','desc'),limit(6)));const rows=snap.docs.map(d=>({id:d.id,...d.data()}));void publicCache('reviews',rows);return rows;},PUBLIC_CACHE_TTL).then(rows=>{if(experienceSession!==s)return;s.reviews=rows;mountFeedback();}).catch(()=>{});
+  s.noticeChannels=new Map();for(const target of ['all',uid])s.stops.push(onSnapshot(query(collection(db,'appNotifications'),where('targetUid','==',target),where('active','==',true),orderBy('createdAt','desc'),limit(20)),snap=>{if(experienceSession!==s)return;s.noticeChannels.set(target,snap.docs.map(d=>({id:d.id,...d.data()})));s.notifications=[...s.notifications.filter(n=>n.localSecurity),...[...s.noticeChannels.values()].flat()];s.noticeError='';mountNotifications();mountHomeNotices();},e=>{s.noticeError=e.code||e.message;console.warn('Notifications unavailable',e.code);toast('Updates could not load. Check your connection and retry.','warn');}));
   const timer=setInterval(()=>{mountNotifications();mountHomeNotices();const b=$('blockRemaining');if(b){const seconds=Math.max(0,Math.ceil((securityCurrentUntil(state.profile)-Date.now())/1000));b.textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+seconds%60+'s';}},1000);s.stops.push(()=>clearInterval(timer));
   if(!state.exam&&!state.practice)render();
+  scheduleResultSync();
  }catch(e){if(experienceSession!==s)return;s.error=e.message;s.ready=false;render();}})();return s.pending;
 }
 function testHubCard(title,detail,action){return '<button class="home-series-button" '+action+'><span class="home-collection-icon">'+homeIcon("book")+'</span><span class="home-collection-copy"><strong>'+title+'</strong><small>'+detail+'</small></span><span class="home-collection-arrow">'+homeIcon("arrow")+'</span></button>';}
 function renderTestsHub(){return topbarHTML()+'<main class="wrap page-space"><p class="home-kicker">YOUR PRACTICE LIBRARY</p><h2 class="mb-3">Mock tests</h2><div class="home-collections">'+testHubCard('December – January Mock Test','Choose a set','data-series="'+DEC+'"')+testHubCard('October – November Mock Test','Choose a set','data-series="'+OCT+'"')+testHubCard('Past Mock Tests','Imported sets & previous Google Forms','data-go="past-sets"')+testHubCard('Random Mock Tests','50 questions · 12 vocabulary, 12 conversation, 13 listening, 13 reading','id="startRandomMock"')+testHubCard('Section practice','50 random questions in each section','data-go="practice"')+testHubCard('AI Mock Tests','Same exam format · Japanese listening','data-go="ai-tests"')+'</div></main>'+bottomNavHTML('tests');}
 function shuffleQuestions(rows){const a=structuredClone(rows);for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
-async function assertExperienceAccess(access='free'){
+async function assertExperienceAccess(access='free'){return memoRead("access-gate:"+access,()=>assertExperienceAccessNow(access),1000);}
+async function assertExperienceAccessNow(access='free'){
  const uid=requireSession();await loadExperienceSession();if(state.isAdmin)return state.profile;
  if(!experienceSession?.ready||experienceSession.agreement?.version<(experienceConfig.requiredRulesVersion||experienceConfig.rulesVersion))throw Error('Please agree to the app rules.');
  const [p,activity]=await Promise.all([freshProfile(),getDocFromServer(securityActivityRef(uid))]);if(securitySession?.uid===uid){securitySession.activity=activity.data();securitySession.spark=activity.data()?.spark;}if(state.user?.uid!==uid||p.status!=='active'||securityIsBlocked(p))throw Error('Account unavailable.');await getDocFromServer(doc(db,'accessProbes',uid));
@@ -4707,8 +4699,8 @@ async function startRandomMock(){return onceJob('random-mock',async()=>{const ui
 
 
 function launchExtraExam(set){const sections=structuredClone(set.sections);state.exam={set,setIdx:set.idx-1,sections,attemptId:uuid(),si:0,qi:0,left:set.duration*60,paused:false,answeredCount:0,maxReachable:0,startedAt:Date.now()};acquireExamLock(set.idx-1);saveExamState(state.exam);startTimer();void bumpStreak();closeModal();navigate('exam');}
-async function resumeExtraExam(saved){try{const set=saved.snapshot;if(!set?.sections?.length||saved.uid!==state.user?.uid)throw Error('Saved test unavailable.');if(set.extraId==='random'){for(const source of set.sources||[]){const current=set.source==='randomOfficial'?await loadRandomOfficialSource(source):await readExtraBank('past',source.id);if(current.version!==source.version)throw Error('A source set changed. Start again.');if(source.signature&&await randomSourceSignature(current,source.questionIds)!==source.signature)throw Error('Source questions changed. Start again.');}}else{const latest=await readExtraBank(set.source==='past'?'past':set.source==='official'?'official':'ai',set.extraId||set.aiId);if(latest.version!==set.version)throw Error('The set changed. Please start again.');}if(state.user?.uid!==saved.uid)return;const sections=set.sections.map((s,si)=>({...s,questions:s.questions.map((q,qi)=>({...q,sel:saved.answers?.[si]?.[qi]??undefined,played:saved.played?.[si]?.[qi]||0,locked:!!saved.locked?.[si]?.[qi]}))}));state.exam={...saved,set,sections,paused:false,left:Math.max(0,set.duration*60-(Date.now()-saved.startedAt)/1000),answeredCount:sections[saved.si||0].questions.filter(q=>q.sel!==undefined).length,maxReachable:saved.maxReachable||0};acquireExamLock(saved.setIdx);startTimer();render();}catch(e){clearExamState();replaceNavigate('tests');toast(e.message,'err');}}
-async function saveExtraResult(result){const uid=requireSession(),ref=doc(db,'users',uid,'extraResults',result.attemptId),old=await getDocFromServer(ref);if(!old.exists())await setDoc(ref,{...compactExtraResult(result),savedAt:serverTimestamp(),cloudSaved:true});if(state.user?.uid!==uid)return;result.cloudSaved=true;saveResult(result);return result;}
+async function resumeExtraExam(saved){try{const set=saved.snapshot;if(!set?.sections?.length||saved.uid!==state.user?.uid)throw Error('Saved test unavailable.');if(set.extraId==='random'){for(const source of set.sources||[]){const current=set.source==='randomOfficial'?await loadRandomOfficialSource(source):await readExtraBank('past',source.id);if(current.version!==source.version)throw Error('A source set changed. Start again.');if(source.signature&&await randomSourceSignature(current,source.questionIds)!==source.signature)throw Error('Source questions changed. Start again.');}}else{const latest=await readExtraBank(set.source==='past'?'past':set.source==='official'?'official':'ai',set.extraId||set.aiId);if(latest.version!==set.version)throw Error('The set changed. Please start again.');}if(state.user?.uid!==saved.uid)return;const sections=set.sections.map((s,si)=>({...s,questions:s.questions.map((q,qi)=>({...q,sel:saved.answers?.[si]?.[qi]??undefined,played:saved.played?.[si]?.[qi]||0,locked:!!saved.locked?.[si]?.[qi]}))}));state.exam={...saved,set,sections,paused:false,left:Math.max(0,Math.min(saved.left??Infinity,set.duration*60-(Date.now()-saved.startedAt)/1000)),answeredCount:sections[saved.si||0].questions.filter(q=>q.sel!==undefined).length,maxReachable:saved.maxReachable||0};acquireExamLock(saved.setIdx);startTimer();render();}catch(e){showResumeRecovery(e);}}
+async function saveExtraResult(result){const uid=requireSession(),ref=doc(db,'users',uid,'extraResults',result.attemptId),old=await getDocFromServer(ref);if(!old.exists())await setDoc(ref,{...compactExtraResult(result),savedAt:serverTimestamp(),cloudSaved:true});if(state.user?.uid!==uid)return;result.cloudSaved=true;if(loadResult()?.attemptId===result.attemptId)saveResult(result);return result;}
 function renderAIList(){const sets=experienceSession?.ai||[];return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost" data-go="tests">← Tests</button><h2 class="mt-2 mb-2">AI Mock Tests</h2>'+sets.filter(s=>s.isPublished||state.isAdmin).map(s=>'<button class="set-card" data-ai-start="'+esc(s.id)+'"><span class="set-kana">AI</span><span class="set-info"><strong>'+esc(s.name)+'</strong><em>'+s.duration+' min · '+s.totalMarks+' marks</em></span><span class="badge badge-prem">'+(s.isPublished?(s.access==='free'?'Free':'Premium'):'Draft')+'</span></button>').join('')+(sets.some(s=>s.isPublished)?'':'<div class="card">'+(experienceSession?.aiLoaded?'No AI tests available yet.':experienceSession?.aiError||'Loading…')+'</div>')+'<button class="btn btn-ghost" id="retryAIList">Refresh</button></main>'+bottomNavHTML('tests');}
 async function loadAIList(force=false){const s=experienceSession;if(!s||s.aiLoading||!force&&(s.aiLoaded||s.aiError))return;s.aiLoading=true;try{const snap=await getDocFromServer(doc(db,'appConfig','aiTests'));if(experienceSession!==s)return;s.ai=canonicalExtraSets(snap.data()||{});s.aiLoaded=true;s.aiError='';}catch(e){s.aiError='Unable to load tests. Tap Refresh to retry.';}finally{s.aiLoading=false;if(experienceSession===s&&state.screen==='ai-tests')render();}}
 async function startAIMock(id){return onceJob('ai-start',async()=>{const uid=requireSession(),screen=state.screen;showPreparing('AI Mock Test','Preparing questions…');try{const set=await readExtraBank('ai',id);if(state.user?.uid!==uid||state.screen!==screen)return;launchExtraExam(set);}catch(e){toast(e.message,'err');}finally{closeModal();}});}
@@ -4747,7 +4739,7 @@ function experienceAfterRender(){
  if(state.isAdmin&&state.screen==='admin'&&adminTab==='security'){mountSecurityControls();mountSecurityHistoryManager();organizeSecurityPanels();}
 }
 function renderExperienceAdminContent(){return '<section class="card dj-management"><h3>Set and question management</h3><p>Official tests: use the existing question editor and settings below. AI and imported past sets share this editor.</p><div class="toolbar"><button class="btn btn-ghost" data-admin-tab="questions">Official questions</button><button class="btn btn-ghost" data-admin-tab="settings">Official sets / import / export</button></div><label>Collection<select class="input" id="extraKind"><option value="ai">AI Mock Tests</option><option value="past">Past Mock Tests</option><option value="officialDec">December – January (new sets)</option><option value="officialOct">October – November (new sets)</option></select></label><div id="aiAdminSets">Loading…</div><div class="toolbar"><button class="btn btn-primary" id="newExtraSet">New set</button><button class="btn btn-ghost" id="downloadPrompt">AI prompt</button><button class="btn btn-ghost" id="downloadSchema">JSON schema</button><button class="btn btn-ghost" id="downloadExample">Example JSON</button></div><label>Complete set JSON<textarea id="aiBankJSON" class="input" rows="12"></textarea></label><div class="toolbar"><button class="btn btn-primary" id="saveAIBank">Validate and save set</button><button class="btn btn-ghost" id="downloadExtraSet">Download set</button><button class="btn btn-ghost" id="addExtraQuestion">Add question</button></div><div id="extraQuestions"></div><p id="extraStatus" role="status"></p></section><section class="card mt-2"><h3>Rules and security policy</h3><p>Manage account rules, warnings and restrictions in Security.</p><button type="button" class="btn btn-ghost" data-admin-tab="security">Open Security settings</button></section><section class="card mt-2"><h3>Notifications</h3><form id="notificationForm"><input type="hidden" name="noticeId"><label>Type<select class="input" name="noticeType"><option value="announcement">Announcement</option><option value="invite">Invite friends</option><option value="warning">Warning</option><option value="message">Message</option></select></label><label>Student group<select class="input" name="audience"><option value="all">All students</option><option value="free">Free students</option><option value="premium">Current premium</option><option value="expired">Expired premium</option><option value="new">Joined in last 30 days</option></select></label><label>Screen<select class="input" name="screen"><option value="all">Any screen</option><option value="home">Home</option><option value="profile">Profile</option><option value="tests">Tests</option><option value="exam">During exam</option><option value="practice">During practice</option></select></label><label>Target UID (all for everyone)<input class="input" name="targetUid" value="all" required></label><label>Placement<select class="input" name="placement"><option value="center">Center notification</option><option value="home">Home horizontal card</option></select></label><label>Delivery<select class="input" name="trigger"><option value="manual">Manual / scheduled</option><option value="login">Automatic on app login</option><option value="invite">Automatic after invite saved</option></select></label><label>Display duration (seconds, 0 = until dismissed)<input class="input" name="displaySeconds" type="number" min="0" max="86400" value="0"></label><label>Repeat after hours (0 = once)<input class="input" name="repeatHours" type="number" min="0" max="8760" value="0"></label><label>Title<input class="input" name="title" maxlength="120" required></label><label>Message<textarea class="input" name="message" maxlength="4000" required></textarea></label><label>Start (local time)<input class="input" name="startsAt" type="datetime-local"></label><label>Expiry (local time)<input class="input" name="expiresAt" type="datetime-local"></label><label><input type="checkbox" name="closeable" checked> Allow dismissal</label><button class="btn btn-primary">Save notification</button><button type="button" class="btn btn-ghost" id="newNotice">New notification</button><p id="noticeEditMode" class="muted small">Creating a new notification</p></form><div id="adminNotices"></div></section><section class="card mt-2"><h3>Student experiences</h3><div id="feedbackQueue">Loading…</div></section><section class="card mt-2"><h3>Referral rewards</h3><p>Both students receive the configured credit on the invited student’s first verified premium payment. Default: Rs.50 each. Credit is an accounting record; it does not transfer money.</p><p>For safe rollout, only accounts created after campaign activation qualify. Existing members can share codes and earn as referrers. Use the updated payment approval screen after activation.</p><button class="btn btn-primary" id="startReferralCampaign">'+(experienceConfig.referralStartAt?'Campaign already active':'Activate campaign')+'</button><button class="btn btn-ghost" id="loadRewards">View rewards</button><div id="rewardRows"></div></section>';}
-function validateImportRows(rows){if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Provide 1–500 question rows.');rows.forEach(validateRawQuestion);const ids=new Set();const clean=rows.map(r=>{const q=normalizeRow(r);validateRawQuestion(q);q.passage=passageHTML(q.passage);q.id ||= uuid();if(q.id.length>160)throw Error('Question ID exceeds 160 characters.');if(ids.has(q.id))throw Error('Duplicate question ID: '+q.id);ids.add(q.id);return q;});if(new TextEncoder().encode(JSON.stringify(clean)).length>700000)throw Error('Bank exceeds the safe 700 KB limit.');return clean;}
+function validateImportRows(rows){if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Provide 1–500 question rows.');rows.forEach((row,i)=>{try{validateRawQuestion(row);}catch(e){throw Error("Row "+(i+1)+": "+e.message);}});const ids=new Set();const clean=rows.map(r=>{const q=normalizeRow(r);validateRawQuestion(q);Object.assign(q,sanitizeQuestionRow(q));q.id ||= uuid();if(q.id.length>160)throw Error('Question ID exceeds 160 characters.');if(ids.has(q.id))throw Error('Duplicate question ID: '+q.id);ids.add(q.id);return q;});if(new TextEncoder().encode(JSON.stringify(clean)).length>700000)throw Error('Bank exceeds the safe 700 KB limit.');return clean;}
 function bindExperienceAdmin(){
  const guard=fn=>async e=>{e?.preventDefault();const b=e?.submitter||e?.currentTarget;if(b?.tagName==='BUTTON')b.disabled=true;try{await fn(e);}catch(err){toast(err.message,'err');}finally{if(b?.tagName==='BUTTON')b.disabled=false;}};
  $('extraKind').onchange=()=>loadAdminAI();$('newExtraSet').onclick=()=>{$('aiBankJSON').value=JSON.stringify(extraTemplate($('extraKind').value),null,2);drawExtraQuestions();};
@@ -4811,10 +4803,18 @@ async function sparkPrepareMembershipReferral(tx,uid,user,action,context={}){
 }
 
 async function sparkCall(name,data={}){if(name==='ensureReferral')return sparkEnsureReferral();if(name==='applyReferral')return sparkApplyReferral(data);throw Error('Unknown Spark action');}
-function sparkCombineGroups(groups){const users=new Map();for(const rows of groups)for(const r of rows){const count=Number(r.setCount)||0;if(!count)continue;const current=users.get(r.uid)||{uid:r.uid,name:r.name,setCount:0,points:0,totalTimeUsed:0};current.setCount+=count;current.points+=Number.isInteger(r.totalPercentage)?r.totalPercentage:Math.round(Number(r.averagePercentage)*count);current.totalTimeUsed+=Number(r.totalTimeUsed)||0;users.set(r.uid,current);}return [...users.values()].map(r=>({...r,averagePercentage:Math.round(r.points/r.setCount*100)/100})).sort((a,b)=>b.averagePercentage-a.averagePercentage||b.setCount-a.setCount||a.totalTimeUsed-b.totalTimeUsed||(a.uid<b.uid?-1:a.uid>b.uid?1:0)).slice(0,20);}
+function sparkCombineGroups(groups){return combineRankings(groups);}
+async function sparkLoadLeaderboard(){return memoRead('spark-combined-ranking',async()=>{
+ const uid=requireSession(),key='dj_ranking_v1:'+uid;
+ try{const cached=JSON.parse(djLocalStorage.getItem(key)||'null');if(cached?.schema===1&&Date.now()-cached.at<300000){state.leaderboardPublishedAt=cached.publishedAt;state.ownRanking=cached.own;return cached.rows;}}catch{}
+ const [snapshot,...own]=await Promise.all([getDocFromServer(doc(db,'rankingSnapshots','combined')),...['leaderboard','leaderboardDecJan','leaderboardAdditional'].map(name=>getDocFromServer(doc(db,name,uid)))]);
+ if(state.user?.uid!==uid)return [];
+ const data=snapshot.data(),rows=Array.isArray(data?.rows)?data.rows.slice(0,20):[];
+ state.leaderboardPublishedAt=securityMs(data?.publishedAt)||null;state.ownRanking=combineRankings(own.map(s=>s.exists()?[{uid,...s.data()}]:[]),1)[0]||null;
+ try{djLocalStorage.setItem(key,JSON.stringify({schema:1,at:Date.now(),rows,publishedAt:state.leaderboardPublishedAt,own:state.ownRanking}));}catch{}
+ return rows;
+},300000);}
 
-
-async function sparkLoadLeaderboard(){return memoRead('spark-combined-ranking',async()=>{const groups=await Promise.all(['leaderboard','leaderboardDecJan','leaderboardAdditional'].map(async name=>{const rows=[];let cursor;for(;;){const snap=await getDocs(query(collection(db,name),orderBy('averagePercentage','desc'),...(cursor?[startAfter(cursor)]:[]),limit(100)));rows.push(...snap.docs.map(d=>({uid:d.id,...d.data()})));if(snap.size<100)break;cursor=snap.docs.at(-1);}return rows;}));return sparkCombineGroups(groups);},300000);}
 async function sparkAdminBlocks(root,button,refresh=false){if(!root||!button)return;button.disabled=true;let scan=root._blockScan;if(refresh||!scan||scan.done)scan=root._blockScan={cursor:null,done:false,rows:new Map(),scanned:0};try{const page=await getDocsFromServer(query(collection(db,'securityActivity'),orderBy('updatedAt','desc'),...(scan.cursor?[startAfter(scan.cursor)]:[]),limit(50)));if(!root.isConnected)return;const nextScanned=scan.scanned+page.size,nextCursor=page.docs.at(-1),nextDone=page.size<50;const now=Date.now();const candidates=page.docs.filter(d=>{const b=automaticBlockState({},d.data(),now);return b.permanent||b.until>now;});const rows=await Promise.all(candidates.map(async d=>{const user=await getDocFromServer(doc(db,'users',d.id));return {uid:d.id,profile:user.data()||{},...automaticBlockState(user.data()||{},d.data(),now)};}));if(!root.isConnected)return;scan.scanned=nextScanned;scan.cursor=nextCursor;scan.done=nextDone;for(const row of rows)if(row.permanent||row.until>Date.now())scan.rows.set(row.uid,row);root.innerHTML=[...scan.rows.values()].filter(r=>r.permanent||r.until>Date.now()).map(r=>'<div class="dj-security-row"><div><b>'+esc(r.profile.name||r.uid)+'</b><p class="small">'+esc(r.uid)+' · '+(r.permanent?'Automatic permanent restriction':'Unblocks '+securityWhen(r.until))+'</p></div>'+securityViewButton(r.uid)+'</div>').join('')+'<p class="muted small">Checked '+scan.scanned+' security records. '+(scan.done?'End of records.':'Load older records to check more accounts.')+'</p>'+(!scan.rows.size?'<p>No active automatic restrictions in the records checked.</p>':'')+'<button type="button" class="btn btn-ghost" data-refresh-auto-blocks>Refresh from start</button>';root.querySelector('[data-refresh-auto-blocks]').onclick=()=>sparkAdminBlocks(root,button,true);securityBindProfiles(root);button.textContent=scan.done?'Refresh automatic blocks':'Load older security records';}catch(e){root.textContent='Could not load restrictions: '+e.message;}finally{button.disabled=false;}}
 
 
@@ -4834,6 +4834,7 @@ function validateRawQuestion(raw){
  const r=Array.isArray(raw)?{section:raw[1],question:raw[2],answer:raw[6],A:raw[7],B:raw[8],C:raw[9],D:raw[10]}:raw;
  if(!SECTIONS.some(s=>s.key===r.section)||typeof r.question!=='string'||!r.question.trim()||!['A','B','C','D'].includes(r.answer)||typeof r.A!=='string'||!r.A.trim()||typeof r.B!=='string'||!r.B.trim()||typeof r.C!=='string'||!r.C.trim()||typeof r[r.answer]!=='string'||!r[r.answer].trim())throw Error('Each row needs section sv/ce/lc/rc, question, answer A/B/C/D, A/B/C choices and its correct option.');
  for(const k of ['question','passage','image','audio','explanation','A','B','C','D'])if(r[k]!=null&&(typeof r[k]!=='string'||r[k].length>(k==='passage'?20000:8000)))throw Error('Invalid or oversized '+k+'.');
+ if(r.format!=null&&(typeof r.format!=='object'||Array.isArray(r.format)||Object.entries(r.format).some(([k,v])=>!['question','passage','A','B','C','D','explanation'].includes(k)||!['plain','html','auto'].includes(v))))throw Error('Invalid content format map.');
  if(r.marks!=null&&r.marks!==''&&(!Number.isFinite(Number(r.marks))||Number(r.marks)<=0||Number(r.marks)>250))throw Error('Marks must be between 0 and 250.');
  for(const k of ['image','audio'])if(r[k]&&/^(?:javascript|vbscript|file):/i.test(r[k].trim()))throw Error('Unsafe '+k+' URL.');
 }
@@ -4869,7 +4870,7 @@ function editExtraQuestion(index){let set;try{set=JSON.parse($('aiBankJSON').val
 
 async function loadRewardRows(){try{const snap=await getDocs(query(collection(db,'referralRewards'),orderBy('createdAt','desc'),limit(50)));if(!$('rewardRows'))return;$('rewardRows').innerHTML=snap.docs.map(d=>'<div class="dj-management-row"><strong>'+esc(d.id)+'</strong><span>Inviter: '+esc(d.data().referredBy)+' · NPR '+Number(d.data().amountEach??50)+' each · '+esc(d.data().status)+' · Payment: '+esc(d.data().requestId||'Legacy')+' · Verified by: '+esc(d.data().verifiedBy||'')+' · '+esc(securityWhen(d.data().createdAt))+'</span><button class="btn btn-ghost btn-sm" data-reward-paid="'+esc(d.id)+'">Record payout</button></div>').join('')||'<p>No rewards.</p>';document.querySelectorAll('[data-reward-paid]').forEach(b=>b.onclick=()=>{modal('Record an external payout','<p>This records the payout you completed outside the website for both students using the amount on the reward receipt.</p><label>Receipt / audit note<input class="input" id="rewardReceipt" maxlength="200"></label>',[{label:'Cancel',cls:'btn-ghost'},{label:'Record payout',keepOpen:true,onClick:async()=>{const note=$('rewardReceipt').value.trim();if(!note)return toast('Enter a receipt reference.','warn');try{await runTransaction(db,async tx=>{const ref=doc(db,'referralRewards',b.dataset.rewardPaid),old=await tx.get(ref);if(old.data()?.status!=='credited')throw Error('This reward was already handled.');const amount=Number(old.data().amountEach??50);if(!Number.isSafeInteger(amount)||amount<1)throw Error('Invalid receipt amount.');const a=doc(db,'referralAccounts',old.data().uid),r=doc(db,'referralAccounts',old.data().referredBy),[buyer,inviter]=await Promise.all([tx.get(a),tx.get(r)]);if((buyer.data()?.balance||0)<amount||(inviter.data()?.balance||0)<amount)throw Error('Insufficient reward credit.');tx.update(a,{balance:increment(-amount)});tx.update(r,{balance:increment(-amount)});tx.update(ref,{status:'paid',payoutNote:note,paidAt:serverTimestamp(),paidBy:state.user.uid});});closeModal();await loadRewardRows();}catch(e){toast(e.message,'err');}}}]);});}catch(e){if($('rewardRows'))$('rewardRows').textContent=e.message;}}
 
-function mountReviewManagement(){if($('refreshCombined'))$('refreshCombined').onclick=()=>{clearFastReads('spark-combined-ranking');loadedViews.delete(`${state.user.uid}:combined-leaderboard`);render();};}
+function mountReviewManagement(){if($('publishRanking'))$('publishRanking').onclick=publishCombinedRanking;if($('refreshCombined'))$('refreshCombined').onclick=()=>{clearFastReads('spark-combined-ranking');try{djLocalStorage.removeItem('dj_ranking_v1:'+state.user.uid);}catch{}loadedViews.delete(`${state.user.uid}:combined-leaderboard`);render();};}
 
 function mountSecurityControls(){if($('experienceForm'))return;const host=document.createElement('section');host.className='card mt-2';host.innerHTML=policyFormHTML();$('adminContent')?.append(host);bindPolicyForm();}
 
@@ -4896,7 +4897,7 @@ async function startAdditionalOfficial(id){const uid=requireSession(),screen=sta
 async function saveAdditionalOfficialResult(result){
  const uid=requireSession(),latestRef=doc(db,'users',uid,'latestExtraOfficialResults',result.sourceId),rankRef=doc(db,'leaderboardAdditional',uid),attemptRef=doc(db,'users',uid,'extraResults',result.attemptId);
  const saved=await runTransaction(db,async tx=>{const [old,ranking,attempt]=await Promise.all([tx.get(latestRef),tx.get(rankRef),tx.get(attemptRef)]),before=old.data(),rank=ranking.data()||{};if(before?.attemptId===result.attemptId)return before;if(before&&resultTime(before)>resultTime(result))throw Error('A newer attempt is already saved.');const data={...compactExtraResult(result),attemptCount:(before?.attemptCount||0)+1,cloudSaved:true,submittedAt:new Date(resultTime(result)),savedAt:serverTimestamp()},count=(rank.setCount||0)+(before?0:1),points=(rank.totalPercentage||0)+result.percentage-(before?.percentage||0),time=(rank.totalTimeUsed||0)+result.timeUsed-(before?.timeUsed||0);tx.set(latestRef,data);if(!attempt.exists())tx.set(attemptRef,data);tx.set(rankRef,{name:String(state.profile?.name||'Student').slice(0,80),setCount:count,totalPercentage:points,totalTimeUsed:time,averagePercentage:Math.round(points*100/count)/100,lastSetId:result.sourceId,updatedAt:serverTimestamp()});return data;});
- clearFastReads('spark-combined-ranking');loadedViews.delete(`${uid}:combined-leaderboard`);if(state.user?.uid===uid){result.cloudSaved=true;result.attemptCount=saved.attemptCount;saveResult(result);}return result;
+ clearFastReads('spark-combined-ranking');loadedViews.delete(`${uid}:combined-leaderboard`);if(state.user?.uid===uid){result.cloudSaved=true;result.attemptCount=saved.attemptCount;if(loadResult()?.attemptId===result.attemptId)saveResult(result);}return result;
 }
 
 async function deleteOriginalOfficialSet(idx){if(!state.isAdmin)return;if(!await confirmAction('Delete '+setMeta(idx).name+' and its questions? Back up the set first. Existing account/results/history and its stable ID will remain.'))return;try{await writeBanks([idx],banks=>banks.set(idx,[]));await updateSetSettings(idx,()=>({deleted:true,isPublished:false}));renderMockSettings();toast('Set deleted; history preserved.','ok');}catch(e){toast(e.message,'err');}}
@@ -5020,3 +5021,91 @@ function bindExperiencePanels(){document.querySelectorAll('details[data-feature]
 async function loadInviteLinks(cursor){const root=$('inviteLinkRows');if(!root)return;try{const page=await getDocs(query(collection(db,'referralAccounts'),where('referredBy','!=',''),orderBy('referredBy'),...(cursor?[startAfter(cursor)]:[]),limit(25)));if(!root.isConnected)return;if(!cursor)root.innerHTML='';for(const d of page.docs){const r=d.data(),row=document.createElement('article');row.className='invite-link-row';row.innerHTML='<strong>Inviter: '+esc(r.referredBy)+'</strong><p>Invited student: '+esc(d.id)+'</p><p class="muted small">Code: '+esc(r.appliedCode)+' · '+(r.locked?'Premium/referral locked':'Not activated')+'</p><button type="button" class="btn btn-ghost btn-sm">Names and reward details</button>';row.querySelector('button').onclick=async e=>{const button=e.currentTarget;button.disabled=true;try{const [a,b,reward]=await Promise.all([getDoc(doc(db,'users',r.referredBy)),getDoc(doc(db,'users',d.id)),getDoc(doc(db,'referralRewards',d.id))]);modal('Invite details','<p>Inviter: '+esc(a.data()?.name||r.referredBy)+'</p><p>Invited student: '+esc(b.data()?.name||d.id)+'</p><p>Applied: '+esc(securityWhen(r.appliedAt))+'</p><p>Reward: '+(reward.exists()?'Rs. '+Number(reward.data().amountEach||0)+' each · '+esc(reward.data().status):'No qualifying credit recorded')+'</p>');}catch(e){toast(e.message,'err');}finally{if(button.isConnected)button.disabled=false;}};root.append(row);}root.querySelector('[data-more-invites]')?.remove();if(page.size===25){const b=document.createElement('button');b.type='button';b.dataset.moreInvites='true';b.className='btn btn-ghost';b.textContent='Load more invites';b.onclick=()=>loadInviteLinks(page.docs.at(-1));root.append(b);}if(!root.children.length)root.innerHTML='<p>No applied invitations yet.</p>';}catch(e){root.textContent=e.message;}}
 
 function organizeSecurityPanels(){const root=$('adminContent');if(!root)return;for(const section of [...root.children]){if(section.tagName!=='SECTION')continue;const panel=document.createElement('details');panel.className='admin-feature-panel';const summary=document.createElement('summary');summary.textContent=section.querySelector('#experienceForm')?'Rules and security policy':section.id==='automaticBlockCard'?'Automatic restrictions':section.querySelector('#loadSecurityAlerts')?'Recent security alerts':section.querySelector('h3')?.textContent||'Security controls';if(section.querySelector('#experienceForm'))panel.id='securityPolicyPanel';section.before(panel);panel.append(summary,section);}}
+
+// v6.7 recovery/outbox integration. No timer or question navigation uses Firestore.
+let resultSyncTimer=null,resultSyncGeneration=0;
+const resultRetries=new Map(),resultNeedsAction=new Set();
+function outboxFor(uid=requireSession()){
+ const storage={...djLocalStorage,keys:()=>Object.keys(window.localStorage).filter(k=>k.startsWith(DJ_STORAGE_SCOPE)).map(k=>k.slice(DJ_STORAGE_SCOPE.length))};
+ return createOutbox(storage,'dj_outbox_v1:'+uid);
+}
+function queueResult(result){try{outboxFor().put(result);state.storageError='';return true;}catch(error){state.storageError=error.message;toast('Browser storage failed. Keep this tab open and export your result. '+error.message,'err');return false;}}
+function stopResultSync(){clearTimeout(resultSyncTimer);resultSyncTimer=null;resultSyncGeneration++;resultRetries.clear();resultNeedsAction.clear();}
+async function saveResultToDb(result){
+ const uid=requireSession();queueResult(result);
+ return onceJob('outbox-save:'+result.attemptId,async()=>{
+  try{
+   await saveResultToCloud(result);
+   if(state.user?.uid!==uid)return;
+   // Background retries must never replace the result currently being viewed.
+   if(loadResult()?.attemptId===result.attemptId)saveResult({...loadResult(),cloudSaved:true});
+   outboxFor(uid).remove(result.attemptId);resultRetries.delete(result.attemptId);resultNeedsAction.delete(result.attemptId);
+   if(!state.exam&&loadExamState()?.attemptId===result.attemptId)clearExamState();
+   try{djLocalStorage.removeItem('dj_ranking_v1:'+uid);}catch{}
+  }catch(error){
+   if(state.user?.uid===uid){resultRetries.set(result.attemptId,(resultRetries.get(result.attemptId)||0)+1);if(!isRetryable(error))resultNeedsAction.add(result.attemptId);scheduleResultSync();}
+   throw error;
+  }finally{if(state.user?.uid===uid)enhancements.showSyncStatus();}
+ });
+}
+function scheduleResultSync(){
+ if(resultSyncTimer||!state.user||!state.authoritativeProfile||navigator.onLine===false)return;
+ let pending;try{pending=outboxFor().list();}catch(error){state.storageError=error.message;return;}
+ const next=pending.find(r=>!resultNeedsAction.has(r.attemptId)&&(resultRetries.get(r.attemptId)||0)<5);if(!next)return;
+ const generation=resultSyncGeneration,uid=state.user.uid,delay=Math.min(32000,2000*2**(resultRetries.get(next.attemptId)||0));
+ resultSyncTimer=setTimeout(async()=>{resultSyncTimer=null;if(generation!==resultSyncGeneration||uid!==state.user?.uid)return;try{await saveResultToDb(next);}catch(error){console.warn('Pending result sync',error.code||error.message);}scheduleResultSync();},delay);
+}
+window.addEventListener('online',scheduleResultSync);
+
+function showResumeRecovery(error){state.resumeError=error.message||'Connection unavailable. Your saved answers have been kept.';state.screen='exam';render();}
+function renderResumeRecovery(){return topbarHTML()+'<main class="wrap page-space"><section class="card" role="status"><h2>Your saved test is safe</h2><p>'+esc(state.resumeError)+'</p><p>Reconnect and retry. The timer continues while you are away. Published content changes may require a new test; the saved checkpoint remains available to export.</p><button class="btn btn-primary" id="retrySavedExam">Retry saved test</button><button class="btn btn-ghost" id="exportSavedExam">Export checkpoint</button><button class="btn btn-ghost" data-go="tests">Back to tests</button></section></main>';}
+
+function sanitizeQuestionRow(row){if(!row)return row;const next={...row,format:{...row.format}};for(const field of ['question','passage','A','B','C','D','explanation']){if(next[field]!=null&&next.format[field]!=='plain'&&/<\/?[a-z][^>]*>/i.test(next[field])){next[field]=richHTML(next[field],'html');next.format[field]='html';}}return next;}
+
+function firstExperienceSnapshot(session){
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const timer=setTimeout(()=>{if(!settled){settled=true;reject(Object.assign(Error('App rules connection timed out. Retry to continue.'),{code:'deadline-exceeded'}));}},12000);
+  const stop=onSnapshot(doc(db,'appConfig','experience'),{includeMetadataChanges:true},snap=>{
+   if(experienceSession!==session||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+   experienceConfig={...EXPERIENCE_DEFAULTS,...snap.data()};applyExperienceLabels();
+   clearFastReads('access-gate:free','access-gate:premium','profile-server');
+   if(!settled){settled=true;clearTimeout(timer);resolve(snap);return;}
+   if(session.agreement?.version<(experienceConfig.requiredRulesVersion||experienceConfig.rulesVersion)){
+    stopAudio();if(state.exam){saveExamState(state.exam);clearInterval(state._tick);}closeModal();render();
+   }
+  },error=>{if(!settled){settled=true;clearTimeout(timer);reject(error);}else console.warn('Rules update unavailable',error.code);});
+  session.stops.push(()=>{clearTimeout(timer);stop();});
+ });
+}
+
+async function publishCombinedRanking(){
+ const button=$('publishRanking');if(!state.isAdmin||!button)return;
+ button.disabled=true;
+ try{
+  const {publishRanking}=await import('./modules/ranking-admin.js?v=6.7.0');
+  const result=await publishRanking({db,api:{getDocs,query,collection,orderBy,documentId,startAfter,limit,setDoc,doc,serverTimestamp},combine:combineRankings,isAdmin:()=>state.isAdmin&&auth.currentUser?.email===ADMIN_EMAIL&&auth.currentUser?.emailVerified,onProgress:n=>{button.textContent='Reading source rankings: '+n;}});
+  clearFastReads('spark-combined-ranking');djLocalStorage.removeItem('dj_ranking_v1:'+state.user.uid);loadedViews.delete(`${state.user.uid}:combined-leaderboard`);toast('Top 20 published. Source reads: '+result.reads,'ok');render();
+ }catch(error){toast(error.message,'err');}finally{if(button.isConnected){button.disabled=false;button.textContent='Publish current Top 20';}}
+}
+
+async function practiceResultMistakes(){
+ await openResultReview('wrong');const result=loadResult();
+ if(!result||state.reviewAllowed!==result.attemptId)return;
+ const questions=result.sections.flatMap((section,si)=>(section.items||[]).filter(it=>it.yourAns!==it.correctAns&&typeof it.q==='string').map(it=>({id:it.questionId||`${result.attemptId}:${si}:${it.idx}`,set:result.setIdx,section:SECTIONS[si]?.key||'sv',q:it.q,p:it.p,img:it.img,au:it.au,o:it.o,a:it.correctAns,format:it.format||{},explanation:it.explanation||'',played:0,locked:false,...(result.setIdx>12?{extraBankId:result.sourceId}:{} )})));
+ if(!questions.length)return toast('No mistakes to revise in this attempt.','ok');
+ state.exam=null;state.practice={sections:[{key:'revision',name:'Mistake revision',short:'Mistake revision',marks:1,count:questions.length,questions}],si:0,qi:0,answeredCount:0,maxReachable:0};
+ state.screen='practice';state.params={};history.replaceState({screen:'practice'},'','#/practice');renderPracticeScreen();enhancements.afterRender();
+}
+
+const enhancements=installEnhancements({
+ state,$,esc,richHTML,rubyMarkup,downloadJSON,toast,modal,closeModal,
+ getPending:()=>outboxFor().list(),loadResult,saveResult,
+ retryPending:async()=>{resultRetries.clear();resultNeedsAction.clear();scheduleResultSync();},
+ removePending:async id=>{if(await confirmAction('Remove this pending result from this browser? Export it first.')){outboxFor().remove(id);resultRetries.delete(id);resultNeedsAction.delete(id);}},
+ retryExam:async()=>{const saved=loadExamState();if(!saved)return;state.resumeError=null;await resumeExamFromSaved(saved);},
+ exportExam:()=>downloadJSON('dream-japan-checkpoint.json',loadExamState()),
+ pendingError:id=>resultNeedsAction.has(id)||((resultRetries.get(id)||0)>=5),
+ navigate,render,
+ practiceMistakes:practiceResultMistakes,
+});

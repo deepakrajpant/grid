@@ -1,6 +1,6 @@
 {
   "project": "demo-dream-japan-rules",
-  "emulator": "http://127.0.0.1:9189",
+  "emulator": "http://127.0.0.1:9191",
   "checks": [
     "Corrected full rules compile",
     "Seed private emulator profiles",
@@ -58,8 +58,30 @@
     "Verified admin deletes old manual action history",
     "Deletion audit trail remains immutable",
     "History cleanup does not unblock protected account",
-    "Ten history deletes and audit commit atomically within access-call limits"
+    "Ten history deletes and audit commit atomically within access-call limits",
+    "Owner cannot replace an approved request awaiting activation",
+    "Legacy approved requests remain resubmittable",
+    "Rejected request remains resubmittable",
+    "Five-day active premium can read premium AI bank",
+    "Expired premium student can still read published free AI bank",
+    "Expired premium cannot read premium AI bank",
+    "Even active premium cannot read unpublished AI bank",
+    "Unauthenticated ranking read denied",
+    "Student cannot publish ranking snapshot",
+    "Unverified administrator cannot publish ranking",
+    "Verified administrator can publish ranking",
+    "Student can read published snapshot",
+    "Oversized snapshot rejected",
+    "leaderboard unbounded student query denied",
+    "leaderboard oversized student query denied",
+    "leaderboard bounded student query allowed",
+    "leaderboardDecJan unbounded student query denied",
+    "leaderboardDecJan oversized student query denied",
+    "leaderboardDecJan bounded student query allowed",
+    "leaderboardAdditional unbounded student query denied",
+    "leaderboardAdditional oversized student query denied",
+    "leaderboardAdditional bounded student query allowed"
   ],
-  "passed": 57,
+  "passed": 79,
   "productionTouched": false
 }

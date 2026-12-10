@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8">
+ <meta name="dream-japan-mode" content="live">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#173d53">
+ <meta name="description" content="Dream Japan JFT mock tests, listening practice and learning progress.">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-status-bar-style" content="default">
+ <title>Dream Japan | JFT Mock Test</title>
+ <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+ <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+ <link rel="manifest" href="./manifest.webmanifest">
+ <link rel="icon" href="./icons/icon-512.png" type="image/png">
+ <link rel="apple-touch-icon" href="./icons/icon-192.png">
+ <link rel="preload" as="image" href="./icons/icon-512.png">
+ <link rel="modulepreload" href="./assets/script-WL7GJMM3.js">
+ <link rel="stylesheet" href="./assets/style-IPDNPOAI.css">
+ <link rel="stylesheet" href="./assets/accessibility-BX2ZN6EH.css">
+</head>
+<body>
+ <div id="startupLoader" class="startup-loader" role="status" aria-live="polite"><div class="startup-emblem"><img src="./icons/icon-512.png" alt="Dream Japan" width="112" height="112" fetchpriority="high"></div><p>Opening your learning space</p></div>
+ <a class="skip-link" href="#app">Skip to content</a>
+ <div id="app" tabindex="-1"></div>
+ <div id="toast" class="toast" role="status" aria-live="polite"></div>
+ <div class="overlay" id="modal"></div>
+ <noscript>Enable JavaScript to use Dream Japan mock tests.</noscript>
+ <script type="module">
+  import('./assets/script-WL7GJMM3.js').catch(error => {
+   console.error(error);document.getElementById("startupLoader")?.remove();
+   const box = document.createElement('div'); box.className='loading-screen';
+   const title=document.createElement('h2');title.textContent='Dream Japan could not start';
+   const text=document.createElement('p');text.textContent='Check your connection and reload. If the problem continues, contact the admin.';
+   const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='Reload';retry.onclick=()=>location.reload();
+   box.append(title,text,retry);document.getElementById('app').replaceChildren(box);
+  });
+ </script>
+</body>
+</html>

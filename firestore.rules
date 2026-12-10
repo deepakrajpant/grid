@@ -246,13 +246,15 @@ match /jftoctnovset/QORwII8D7qLZ7wuCDW36 {
    allow update, delete: if admin();
   }
 match /leaderboard/{uid} {
-   allow read: if signedIn();
+   allow get: if signedIn();
+   allow list: if admin() || (signedIn() && request.query.limit != null && request.query.limit <= 100);
    allow create, update: if (admin() || (owner(uid) && activeAccount()))
     && validLeaderboard(request.resource.data, uid, ['set_1','set_2','set_3','set_4','set_5','set_6'], 0);
    allow delete: if admin();
   }
   match /leaderboardDecJan/{uid} {
-   allow read: if signedIn();
+   allow get: if signedIn();
+   allow list: if admin() || (signedIn() && request.query.limit != null && request.query.limit <= 100);
    allow create, update: if (admin() || (owner(uid) && activeAccount()))
     && validLeaderboard(request.resource.data, uid, ['set_7','set_8','set_9','set_10','set_11','set_12'], 6);
    allow delete: if admin();
@@ -653,12 +655,25 @@ match /leaderboard/{uid} {
    allow delete: if admin();
   }
   match /leaderboardAdditional/{uid} {
-   allow read: if signedIn();
+   allow get: if signedIn();
+   allow list: if admin() || (signedIn() && request.query.limit != null && request.query.limit <= 100);
    allow create: if admin() || (owner(uid) && activeAccount() && additionalRankValid(uid,{},request.resource.data));
    allow update: if admin() || (owner(uid) && activeAccount() && additionalRankValid(uid,resource.data,request.resource.data));
    allow delete: if admin();
   }
 
+  // Admin publication is independent from student score writes.
+  match /rankingSnapshots/{id} {
+   allow get: if signedIn() && id == 'combined';
+   allow list: if admin();
+   allow create,update: if admin() && id == 'combined'
+    && request.resource.data.keys().hasOnly(['schema','rows','scanStartedAt','publishedAt','sourceReads','scoreSource'])
+    && request.resource.data.schema == 1 && request.resource.data.rows is list && request.resource.data.rows.size() <= 20
+    && request.resource.data.scanStartedAt is timestamp && request.resource.data.scanStartedAt <= request.time
+    && request.resource.data.publishedAt == request.time && request.resource.data.sourceReads is int
+    && request.resource.data.sourceReads >= 0 && request.resource.data.scoreSource == 'browser';
+   allow delete: if admin();
+  }
   match /{document=**} { allow read, write: if false; }
  }
 }

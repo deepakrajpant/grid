@@ -1,0 +1,147 @@
+{
+  "inputs": {
+    "modules/runtime.js?v=6.7.0": {
+      "bytes": 6875,
+      "imports": [],
+      "format": "esm"
+    },
+    "modules/enhancements.js?v=6.7.0": {
+      "bytes": 8263,
+      "imports": [],
+      "format": "esm"
+    },
+    "modules/ranking-admin.js?v=6.7.0": {
+      "bytes": 1161,
+      "imports": [],
+      "format": "esm"
+    },
+    "script.js": {
+      "bytes": 415195,
+      "imports": [
+        {
+          "path": "modules/runtime.js?v=6.7.0",
+          "kind": "import-statement",
+          "original": "./modules/runtime.js?v=6.7.0"
+        },
+        {
+          "path": "modules/enhancements.js?v=6.7.0",
+          "kind": "import-statement",
+          "original": "./modules/enhancements.js?v=6.7.0"
+        },
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "modules/ranking-admin.js?v=6.7.0",
+          "kind": "dynamic-import",
+          "original": "./modules/ranking-admin.js?v=6.7.0"
+        }
+      ],
+      "format": "esm"
+    },
+    "style.css": {
+      "bytes": 96088,
+      "imports": [
+        {
+          "path": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='195' height='100'%3E%3Ctext x='6' y='64' transform='rotate(-20 90 50)' fill='%236366a6' font-size='18' font-family='Arial' font-weight='700'%3EDream Japan %C2%A9%3C/text%3E%3C/svg%3E",
+          "kind": "url-token",
+          "external": true
+        }
+      ]
+    },
+    "modules/accessibility.css": {
+      "bytes": 4373,
+      "imports": []
+    }
+  },
+  "outputs": {
+    "dist/assets/script-WL7GJMM3.js": {
+      "imports": [
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "dist/assets/chunk-BUPUQ3KO.js",
+          "kind": "dynamic-import"
+        }
+      ],
+      "exports": [],
+      "entryPoint": "script.js",
+      "inputs": {
+        "modules/runtime.js?v=6.7.0": {
+          "bytesInOutput": 4929
+        },
+        "modules/enhancements.js?v=6.7.0": {
+          "bytesInOutput": 6822
+        },
+        "script.js": {
+          "bytesInOutput": 305807
+        }
+      },
+      "bytes": 317559
+    },
+    "dist/assets/chunk-BUPUQ3KO.js": {
+      "imports": [],
+      "exports": [
+        "publishRanking"
+      ],
+      "entryPoint": "modules/ranking-admin.js?v=6.7.0",
+      "inputs": {
+        "modules/ranking-admin.js?v=6.7.0": {
+          "bytesInOutput": 817
+        }
+      },
+      "bytes": 846
+    },
+    "dist/assets/style-IPDNPOAI.css": {
+      "imports": [
+        {
+          "path": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='195' height='100'%3E%3Ctext x='6' y='64' transform='rotate(-20 90 50)' fill='%236366a6' font-size='18' font-family='Arial' font-weight='700'%3EDream Japan %C2%A9%3C/text%3E%3C/svg%3E",
+          "kind": "url-token",
+          "external": true
+        }
+      ],
+      "entryPoint": "style.css",
+      "inputs": {
+        "style.css": {
+          "bytesInOutput": 89991
+        }
+      },
+      "bytes": 89992
+    },
+    "dist/assets/accessibility-BX2ZN6EH.css": {
+      "imports": [],
+      "entryPoint": "modules/accessibility.css",
+      "inputs": {
+        "modules/accessibility.css": {
+          "bytesInOutput": 4200
+        }
+      },
+      "bytes": 4201
+    }
+  }
+}

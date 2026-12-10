@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "Home and test hub fit all seven requested viewport widths",
+    "Home fits 200% root text zoom at 320 pixels",
+    "Rich text preserves ruby/sup while removing executable nodes, URLs and handlers; plain mode escapes markup",
+    "Cold ranking view reads one snapshot and three own rows; warm view adds no reads or collection scans",
+    "Actual exam question and choice render safe HTML and furigana",
+    "Transient access read failure preserves checkpoint and selected answer",
+    "Retry restores answers and exam position after reconnect",
+    "Pending result survives a full app reload with the same account",
+    "Reconnect sync confirms once and removes the outbox only after successful commit",
+    "Mistake revision opens accessible wrong/skipped questions as an untimed practice",
+    "Bookmark search filters locally without additional Firestore calls",
+    "Verified admin can explicitly publish a snapshot using a lazy-loaded module",
+    "Admin furigana editor inserts escaped ruby with live preview",
+    "No uncaught browser exceptions"
+  ],
+  "passed": 14,
+  "errors": [],
+  "environment": "Headless Edge with fake Firebase; no physical Safari/Android or production access"
+}

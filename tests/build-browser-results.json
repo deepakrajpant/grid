@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checks": [
+    "Hashed minified build loads",
+    "Agreement and login flow",
+    "Random test launches",
+    "Option selection works",
+    "No uncaught exceptions"
+  ],
+  "environment": "Headless Edge, compiled dist, fake Firebase, external network blocked"
+}

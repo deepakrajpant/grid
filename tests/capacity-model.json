@@ -1,0 +1,101 @@
+{
+  "warning": "Assumptions, not measured billing or concurrent capacity",
+  "scenarios": [
+    {
+      "dau": 500,
+      "scenario": "light",
+      "assumptions": {
+        "sessions": 1,
+        "refreshes": 0,
+        "resultDocs": 3,
+        "attempts": 0.5,
+        "rankingViews": 0.2,
+        "securityReports": 1,
+        "profileUpdates": 2,
+        "rulesAllowance": 8
+      },
+      "readEstimate": 25400,
+      "isMeasurement": false
+    },
+    {
+      "dau": 500,
+      "scenario": "typical",
+      "assumptions": {
+        "sessions": 1,
+        "refreshes": 0.2,
+        "resultDocs": 4,
+        "attempts": 1,
+        "rankingViews": 0.2,
+        "securityReports": 2,
+        "profileUpdates": 3,
+        "rulesAllowance": 8
+      },
+      "readEstimate": 37300,
+      "isMeasurement": false
+    },
+    {
+      "dau": 500,
+      "scenario": "heavy",
+      "assumptions": {
+        "sessions": 2,
+        "refreshes": 1,
+        "resultDocs": 4,
+        "attempts": 2,
+        "rankingViews": 1,
+        "securityReports": 6,
+        "profileUpdates": 5,
+        "rulesAllowance": 12
+      },
+      "readEstimate": 82000,
+      "isMeasurement": false
+    },
+    {
+      "dau": 1000,
+      "scenario": "light",
+      "assumptions": {
+        "sessions": 1,
+        "refreshes": 0,
+        "resultDocs": 3,
+        "attempts": 0.5,
+        "rankingViews": 0.2,
+        "securityReports": 1,
+        "profileUpdates": 2,
+        "rulesAllowance": 8
+      },
+      "readEstimate": 50300,
+      "isMeasurement": false
+    },
+    {
+      "dau": 1000,
+      "scenario": "typical",
+      "assumptions": {
+        "sessions": 1,
+        "refreshes": 0.2,
+        "resultDocs": 4,
+        "attempts": 1,
+        "rankingViews": 0.2,
+        "securityReports": 2,
+        "profileUpdates": 3,
+        "rulesAllowance": 8
+      },
+      "readEstimate": 74100,
+      "isMeasurement": false
+    },
+    {
+      "dau": 1000,
+      "scenario": "heavy",
+      "assumptions": {
+        "sessions": 2,
+        "refreshes": 1,
+        "resultDocs": 4,
+        "attempts": 2,
+        "rankingViews": 1,
+        "securityReports": 6,
+        "profileUpdates": 5,
+        "rulesAllowance": 12
+      },
+      "readEstimate": 163500,
+      "isMeasurement": false
+    }
+  ]
+}
