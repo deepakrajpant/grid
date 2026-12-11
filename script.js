@@ -970,18 +970,17 @@ function renderHomeScreen() {
 
 /* Previous Google Forms: separate from the premium Firestore question bank. */
 const PAST_SETS = [
-  [1,"KOUEN","https://forms.gle/84UAEy8fbNk2L4F38"],
-  [2,"TOIRE","https://forms.gle/oGivZzEUkubeyX4TA"],
-  [3,"CHICHI","https://forms.gle/GdpnBd9xjJmskvFa6"],
-  [4,"BASU","https://forms.gle/fxeDNxuMP4Npuy7YA"],
-  [5,"JITENSHA","https://forms.gle/T8B7xjDQLx78tdjV8"],
-  [6,"TANA","https://forms.gle/j8wn5T7soFx6nhmt8"],
-  [7,"KAGI","https://forms.gle/MCxEogDjeP35Wbqu9"],
-  [10,"SARADA","https://forms.gle/6AXNWdoCakJ6dUiN8"],
-  [11,"BASU","https://forms.gle/EtRoXF9wNcBYWTLG6"],
-  [12,"CHICHI","https://forms.gle/QS72Eu13JQvZPhdm9"]
+  [1,"TOIRE","https://forms.gle/oGivZzEUkubeyX4TA"],
+  [2,"CHICHI","https://forms.gle/GdpnBd9xjJmskvFa6"],
+  [3,"BASU","https://forms.gle/fxeDNxuMP4Npuy7YA"],
+  [4,"JITENSHA","https://forms.gle/T8B7xjDQLx78tdjV8"],
+  [5,"TANA","https://forms.gle/j8wn5T7soFx6nhmt8"],
+  [6,"KAGI","https://forms.gle/MCxEogDjeP35Wbqu9"],
+  [7,"SARADA","https://forms.gle/6AXNWdoCakJ6dUiN8"],
+  [8,"BASU","https://forms.gle/EtRoXF9wNcBYWTLG6"],
+  [9,"CHICHI","https://forms.gle/QS72Eu13JQvZPhdm9"]
 ];
-function renderPastSets(){const s=experienceSession,sets=(s?.past||[]).filter(x=>x.isPublished||state.isAdmin);return topbarHTML()+'<main class="wrap past-page"><button class="past-back" data-go="tests">← Tests</button><section class="past-hero"><h2>Past Mock Tests</h2><p>Practise previous mock-test questions.</p></section><section><h3 class="mt-2 mb-2">Mock test sets</h3>'+sets.map(set=>'<button class="set-card" data-past-start="'+esc(set.id)+'"><span class="set-kana">P</span><span class="set-info"><strong>'+esc(set.name)+'</strong><em>'+set.duration+' min</em></span><span class="badge badge-info">'+(set.access==='free'?'Free':'Premium')+'</span></button>').join('')+(!sets.length?'<p class="muted">'+(s?.pastLoaded?'No imported past sets available yet.':s?.pastError||'Loading…')+'</p>':'')+'<button class="btn btn-ghost" id="retryPastList">Refresh sets</button></section><section class="mt-3"><h3>Previous Google Forms</h3>'+(hasPremium()?'<div class="past-password"><p>Form password</p><div class="past-password-value"><code>myreservasi</code><button id="copyPastPassword" type="button">Copy Password</button></div></div><div class="past-grid">'+PAST_SETS.map(([n,name,url])=>'<a class="past-set" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><span class="past-set-number">SET '+n+'</span><strong>'+esc(name)+'</strong><span>Open form ↗</span></a>').join('')+'</div><p class="past-note">Sets 8 and 9 are not available yet. Forms open in a new tab.</p>':'<p class="muted">Premium members can open the previous Google Forms.</p><button class="btn btn-prem" data-go="premium">View premium</button>')+'</section></main>'+bottomNavHTML('tests');}
+function renderPastSets(){const s=experienceSession,sets=(s?.past||[]).filter(x=>x.isPublished||state.isAdmin);return topbarHTML()+'<main class="wrap past-page"><button class="past-back" data-go="tests">← Tests</button><section class="past-hero"><h2>Past Mock Tests</h2><p>Practise previous mock-test questions.</p></section><section><h3 class="mt-2 mb-2">Mock test sets</h3>'+sets.map(set=>'<button class="set-card" data-past-start="'+esc(set.id)+'"><span class="set-kana">P</span><span class="set-info"><strong>'+esc(set.name)+'</strong><em>'+set.duration+' min</em></span><span class="badge badge-info">'+(set.access==='free'?'Free':'Premium')+'</span></button>').join('')+(!sets.length?'<p class="muted">'+(s?.pastLoaded?'No imported past sets available yet.':s?.pastError||'Loading…')+'</p>':'')+'<button class="btn btn-ghost" id="retryPastList">Refresh sets</button></section><section class="mt-3"><h3>Previous Google Forms</h3>'+(hasPremium()?'<div class="past-password"><p>Form password</p><div class="past-password-value"><code>myreservasi</code><button id="copyPastPassword" type="button">Copy Password</button></div></div><div class="past-grid">'+PAST_SETS.map(([n,name,url])=>'<a class="past-set" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><span class="past-set-number">SET '+n+'</span><strong>'+esc(name)+'</strong><span>Open form ↗</span></a>').join('')+'</div><p class="past-note"> </p>':'<p class="muted">Premium members can open the previous Google Forms.</p><button class="btn btn-prem" data-go="premium">View premium</button>')+'</section></main>'+bottomNavHTML('tests');}
 
 function renderSets() {
   const group = studentGroup();
