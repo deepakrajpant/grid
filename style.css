@@ -1030,3 +1030,30 @@ input,textarea,select{max-width:100%}.dj-management textarea{resize:vertical}.dj
 
 .admin-feature-grid{display:grid;gap:14px}.admin-feature-panel{border:1px solid #ddcfea;border-radius:20px;background:linear-gradient(135deg,#fff8fc,#f2edff);overflow:hidden}.admin-feature-panel>summary{cursor:pointer;padding:20px;font-weight:750;color:#49315f;list-style-position:inside}.admin-feature-panel[open]>summary{border-bottom:1px solid #e0d5ed;background:#f2eafb}.admin-feature-panel>section{margin:0!important;border:0!important;box-shadow:none!important}.admin-feature-panel .feature-refresh{margin:0 20px 18px}.invite-link-row{padding:16px;border-bottom:1px solid #ded5e9;overflow-wrap:anywhere}.badge-warn{white-space:normal}
 .admin-feature-panel>section>h3:first-child,.admin-feature-panel>section>#experienceForm>h3:first-child{display:none}
+
+/* Dream Japan UX update: scope styling to sign-in, home, and profile. */
+.login-wrap{min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 12% 12%,#f1e8ff 0%,transparent 48%),radial-gradient(ellipse at 85% 80%,#d8f2fa 0%,transparent 52%),#f6f8ff;padding:24px 16px;}
+.login-card{max-width:480px;padding:clamp(24px,5vw,42px);border:1px solid #e9e4f2;border-radius:28px;background:#fff;box-shadow:0 18px 68px rgba(60,48,101,.12);backdrop-filter:none}
+.login-card::before{height:5px;background:linear-gradient(90deg,#6543bc,#a86bef,#f38fae,#5bbfdf);animation:none}
+.login-card h1,.login-card h2{text-align:center;font-size:clamp(24px,6vw,34px);line-height:1.15;letter-spacing:-.7px;color:#251f46;font-weight:850;margin:10px 0}
+.login-card .sub{font-size:14px;line-height:1.55;color:#514d68;margin:0 0 18px}
+.dj-auth-eyebrow{text-align:center;letter-spacing:1.8px;color:#7252ac;font-size:11px;font-weight:800}
+.dj-auth-benefits{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:20px}
+.dj-auth-benefits span{background:#f5effc;color:#563683;border:1px solid #eaddf9;padding:6px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.login-card .gbtn,.login-card .btn-primary{min-height:48px;border-radius:13px}
+.login-card .gbtn{color:#2a2648;background:#fff;border-color:#dedce9}
+.login-card .btn-primary{background:linear-gradient(110deg,#6243ae,#794bbf);color:#fff}
+.login-card .field .input{font-size:16px;border:1px solid #dedce9;background:#fafaff;min-height:47px}
+.login-card :is(button,input,a):focus-visible{outline:3px solid #aa8ad9;outline-offset:2px}
+.dj-public-guide{border-top:1px solid #ebeaf1;margin-top:18px;padding-top:15px;text-align:center;color:#514d68;font-size:13px;line-height:1.5}
+.dj-public-guide p{margin:5px 0;color:#514d68}.dj-public-guide a{color:#5d369a;font-weight:800}
+.home-shell .home-intro{padding:clamp(14px,3vw,24px);border:1px solid #e5dff5;background:linear-gradient(120deg,#fff,#f4edff);border-radius:20px}
+.home-shell .home-quick-stats{border-radius:20px;box-shadow:0 6px 18px rgba(53,48,82,.06)}
+.home-shell .home-series-button,.home-shell .home-tool{border-radius:17px;box-shadow:0 5px 16px rgba(53,48,82,.045)}
+.home-shell .home-series-button:focus-visible,.home-shell .home-tool:focus-visible{outline:3px solid #aa8ad9;outline-offset:2px}
+.dj-profile-logout{max-width:220px;margin:14px auto 0}.dj-profile-logout .profile-action{width:100%;color:#a12048;background:#fff3f6;border:1px solid #f3d5de;border-radius:12px}
+#djFeedback .home-section-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#djFeedback .dj-feedback-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dj-review-list{display:grid;gap:10px;max-height:60vh;overflow-y:auto}
+@media(max-width:640px){#djFeedback .dj-feedback-grid{grid-template-columns:1fr}.home-shell .home-intro{padding:15px 12px}}
+@media(prefers-reduced-motion:reduce){.login-card *, .home-shell .home-series-button,.home-shell .home-tool{animation:none;transition:none}}
