@@ -1,3 +1,5 @@
+> Current update: v6.6.3 release candidate. See START-HERE-v6.6.3.md and FIRESTORE-INDEXES-v6.6.3.md before any deployment.
+
 # Dream Japan v4: upgrade नगरी चल्ने संस्करण
 
 यो संस्करण Firebase Authentication र Firestore बाट चल्छ। Cloud Functions, billing upgrade, functions deployment वा Node.js installation आवश्यक छैन। Firebase को उपलब्ध free quota भने लागू हुन्छ। तपाईंको live Firebase settings वा GitHub repository यस कामबाट स्वतः परिवर्तन गरिएको छैन।

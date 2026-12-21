@@ -1,0 +1,15 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const base=path.join(__dirname,'..'),s=fs.readFileSync(path.join(base,'script.js'),'utf8'),css=fs.readFileSync(path.join(base,'style.css'),'utf8');
+const home=s.slice(s.indexOf('function djProgressStats()'),s.indexOf('/* Previous Google Forms'));
+const context=vm.createContext({state:{user:{uid:'sample'},profile:{premium:null,streak:{count:2},bookmarks:[]},results:[],isAdmin:false},latestBySet:r=>r,loadResultsCache:()=>[],daysLeft:()=>0,ALL_SET_IDS:Array(12),homeIcon:()=>'<svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>',seriesStatus:()=>'<span class="home-status">Available</span>',OCT:'oct',DEC:'dec',topbarHTML:()=>'<div class="topbar"><div class="brand">Dream Japan</div></div>',bottomNavHTML:()=>'<nav class="bottom-nav">Home · Tests · Premium · Profile</nav>'});
+vm.runInContext(home+';globalThis.render=renderHomeScreen;',context);
+const html=context.render();
+assert(html.includes('dj-home-v2')&&html.includes('Every Practice Counts.')&&html.includes('Your journey to Japan starts here.'));
+const order=['December – January Mock Test','October – November Mock Test','Past Mock Tests','JFT-Basic Guide Book','Your progress','Quick access'];
+for(let i=1;i<order.length;i++)assert(html.indexOf(order[i])>html.indexOf(order[i-1]),order[i]);
+for(const target of ['id="upcomingMockButton"','data-go="sets"','data-go="past-sets"','data-open-jft-guide','id="homeProgressButton"','data-go="practice"','data-go="bookmarks"','data-go="leaderboard"','data-go="premium"'])assert(html.includes(target),target);
+const hero=html.slice(html.indexOf('dj-unified-hero'),html.indexOf('</header>'));
+for(const phrase of ['Sets Completed','Total Attempts','Best Score'])assert(hero.includes(phrase),phrase);
+assert(!/[\u0900-\u097F]/.test(hero));
+assert(css.includes('@media(max-width:650px)')&&css.includes('.dj-home-v2 .dj-hero'));
+console.log('PASS: synthetic home HTML preserves old feature order, controls and responsive style anchors (visual browser render not verified).');

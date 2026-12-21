@@ -303,7 +303,7 @@ match /leaderboard/{uid} {
    allow write: if admin();
   }
   match /rankingSnapshots/top20 { allow get: if signedIn(); allow create, update: if admin() && request.resource.data.keys().hasOnly(['rows','updatedAt','schemaVersion']) && request.resource.data.rows is list && request.resource.data.rows.size() <= 20 && request.resource.data.schemaVersion == 1 && request.resource.data.updatedAt == request.time; allow list, delete: if false; }
-  match /leaderboardCombined/{uid} { allow read: if signedIn(); allow create, update: if admin() || (owner(uid) && activeAccount() && sparkCombinedValid(uid,request.resource.data)); allow delete: if admin(); }
+  match /leaderboardCombined/{uid} { allow get: if signedIn(); allow list: if admin() || (signedIn() && request.query.limit <= 20); allow create, update: if (admin() || (owner(uid) && activeAccount())) && sparkCombinedValid(uid,request.resource.data); allow delete: if admin(); }
   match /aiMockTests/{id} { allow get: if admin() || extraBankOpen('aiTests',id); allow list, write: if admin(); }
   match /pastQuestionBanks/{id} { allow get: if admin() || extraBankOpen('pastTests',id); allow list, write: if admin(); }
   function securityEventPath(uid,id){return /databases/$(database)/documents/securityActivity/$(uid)/events/$(id);}
@@ -363,13 +363,14 @@ match /leaderboard/{uid} {
   function sparkCombinedValid(uid,d){
    let a=sparkGroupRank(uid,'leaderboard');
    let b=sparkGroupRank(uid,'leaderboardDecJan');
-   let count=a.setCount+b.setCount;
-   let points=math.round(a.averagePercentage*a.setCount)+math.round(b.averagePercentage*b.setCount);
+   let c=sparkGroupRank(uid,'leaderboardAdditional');
+   let count=a.setCount+b.setCount+c.setCount;
+   let points=math.round(a.averagePercentage*a.setCount)+math.round(b.averagePercentage*b.setCount)+c.get('totalPercentage',math.round(c.averagePercentage*c.setCount));
    let average=count>0 ? math.round(points * 100.0 / count) / 100.0 : 0;
    return d.keys().hasOnly(['name','averagePercentage','setCount','totalTimeUsed','updatedAt'])
     && d.name is string && d.name.size() <= 80 && d.updatedAt == request.time
-    && count > 0 && count <= 12 && d.setCount == count
-    && d.totalTimeUsed == a.totalTimeUsed+b.totalTimeUsed
+    && count > 0 && d.setCount == count
+    && d.totalTimeUsed == a.totalTimeUsed+b.totalTimeUsed+c.totalTimeUsed
     && d.averagePercentage is number && d.averagePercentage >= average-0.000001 && d.averagePercentage <= average+0.000001;
   }
   function sparkPeriodOpen(a,key,reset,hours){

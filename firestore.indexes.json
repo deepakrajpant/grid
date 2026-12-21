@@ -379,6 +379,46 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "leaderboardCombined",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "averagePercentage",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "setCount",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "totalTimeUsed",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "accessRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "activationStatus",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

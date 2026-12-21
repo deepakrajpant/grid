@@ -1,0 +1,47 @@
+PASS: ranking delta replacement/new attempts; malformed legacy guard; bounded automatic Top 10 / one-hour guard; security listeners unchanged; JSON files parse.
+PASS: Nepal date filters; CSV formula escaping; bulk guard; install/experience feature anchors; material rule and renewal anchors.
+PASS: synchronous test-set navigation, authoritative bank access retained.
+PASS: exam rules always visible; consent and server access check preserved.
+PASS: official-reference score bounds, raw zero retained, skill percentages, mock label.
+PASS: set / latest result / review navigation retains parent history.
+PASS: home/profile progress shares account-scoped cached results (no extra database query).
+PASS: progress cache 60 min; local result update retains previous database sync timestamp; no forced read after exam.
+PASS: admin overview question count uses catalogue metadata only; no bank read.
+PASS: hourly static overview, one-shot counts on entry/explicit refresh; no idle listener.
+PASS: Overview entry/manual Refresh only; explicit Refresh bypasses cache; rerender reuses snapshot.
+PASS: search draft is local; Search button/Enter submits applied filter only.
+PASS: field-selected CSV exports email only and leaves unselected personal fields out.
+PASS: audit history incremental 3/2/5 with identity snapshots and cached legacy lookup.
+PASS: admin action pages reuse account-scoped five-minute cache and invalidate on local mutations.
+PASS: single student details entry; histories fetched only when requested.
+PASS: selected detail only; security summary reuse and 3/2/5 history pagination.
+PASS: plan duration autofill, manual override and final membership confirmation.
+PASS: renewal note appended only after previous Premium; audit preserves all new renewal entries.
+PASS: abbreviated card note and full detail note without a separate read.
+Student date display: passed
+PASS: renewal badge only for documented renewals.
+PASS: Requests approval-only; paid activation from selected student preserves original transaction.
+PASS: latest request refresh bounded; older cached pages unaffected by manual refresh.
+PASS: Add Question remembers group-specific set and section; Edit uses actual existing question.
+PASS: plain text preserved; formatted question routed through existing allow-list sanitizer in exam, review and preview.
+PASS: App & Rewards lists load only when opened, no refetch on closing/reopening; rewards require explicit actions.
+PASS: randomly selected original question routes to standard report with its source set; extra questions route separately.
+PASS: Mock Test Settings stays collapsed and catalogue loads only on open or explicit refresh.
+PASS: legacy Data Setup hidden; existing migration and backups not removed.
+PASS: renewal discount hidden for never-premium/free accounts and membership rechecked on explicit renewal click.
+PASS: View Offer displays saved values separately from unsaved edits.
+PASS: optimization controls enforce protected minimum intervals, request modes and versioned caches.
+PASS: explicit cache version does not invalidate Top 10 hour guard; no manual publish.
+PASS: existing cached ranking is sliced to Top 10 without early database fetch.
+PASS: premium plans cache first with one-hour minimum, checkout fresh plan, styled leaderboard without reads.
+PASS: new admin cache generation rejects previous plan cache and clears prior visible prices.
+PASS: student WhatsApp Chat button precedes Get Premium and uses configured contact.
+PASS: WhatsApp prompt starts on third separate local visit only, account scoped and no Firestore operations.
+PASS: responsive desktop/mobile login and signup sizing; original authentication controls retained.
+PASS: account recovery and signup discoverable controls preserve IDs.
+PASS: unnecessary pre-login guide promotion removed.
+PASS: install help is local, Android/iPhone fallback instructions are click-to-open; existing banner retained.
+PASS: Google sign-in duplicate guard, cancellation stays on login, explicit fallback and redirect result handling.
+PASS: only explicit logout signs out; temporary account errors retain Firebase session; guarded reconnect retry.
+PASS: synthetic home HTML preserves old feature order, controls and responsive style anchors (visual browser render not verified).
+PASS: blocked storage fallback; account-scoped compact pending results; rank sync race and retry; 3-read result transaction, duplicate retry and missing-summary repair.

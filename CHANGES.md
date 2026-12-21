@@ -1,3 +1,5 @@
+> Current update: v6.6.3 release candidate. See START-HERE-v6.6.3.md and FIRESTORE-INDEXES-v6.6.3.md before any deployment.
+
 # v4.0.0: Firestore-only edition
 
 The previous edition relied on callable Cloud Functions. The user's project has not upgraded to use Functions, so premium requests, approval, membership changes and exam start could not reach an available backend.
