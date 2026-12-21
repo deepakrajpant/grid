@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.6.3 — student UX, bounded reads and admin cache controls
+   v6.6.5 — Past Mock Tests management and login polish
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -568,6 +568,11 @@ async function resetPassword(email) {
   try { await sendPasswordResetEmail(auth, email); toast("Reset link sent", "ok"); }
   catch (e) { toast("Failed: " + e.message, "err"); }
 }
+async function confirmLogout(){
+ const uid=state.user?.uid;
+ if(!uid||!await confirmAction("Are you sure you want to log out?"))return;
+ if(state.user?.uid===uid)await logout();
+}
 async function logout() {
   await securityLogOut();
   clearFastReads();warmMedia.clear();
@@ -946,7 +951,7 @@ function renderLogin() {
     <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" autocomplete="username" class="input" placeholder="you@example.com"></div>
     <div class="field"><label for="loginPass">Password</label><input type="password" id="loginPass" autocomplete="current-password" class="input" placeholder="••••••••"></div>
     <button class="btn btn-primary btn-block mt-2" id="emailLogin">Sign In</button>
-    <div class="dj-login-help"><button type="button" id="forgotLink" class="dj-forgot-link">Forgot Password?</button></div><div class="dj-login-new"><p>New to Dream Japan?</p><button type="button" id="signupLink" class="btn btn-block dj-create-account">Create Account <span aria-hidden="true">→</span></button></div>
+    <div class="dj-login-help"><button type="button" id="forgotLink" class="dj-forgot-link">Forgot Password?</button></div><div class="dj-login-new"><button type="button" id="signupLink" class="btn btn-block dj-create-account">Create Account <span aria-hidden="true">→</span></button></div>
     
   </div></div>`;
 }
@@ -995,7 +1000,7 @@ function renderHomeScreen() {
   const hasAccess = active || state.isAdmin;
   const streak = Number(p.streak?.count) || 0;
   return `<div class="home-shell dj-home-v2">${topbarHTML()}<main class="home-main">
-    <header class="home-intro dj-hero dj-unified-hero"><div class="dj-hero-top"><div class="dj-hero-copy"><p class="home-kicker">JFT-BASIC</p><h2>Every Practice Counts.</h2><p class="dj-hero-detail">Your journey to Japan starts here.</p></div><span class="home-member ${hasAccess ? "is-premium" : ""}">${homeIcon(hasAccess ? "crown" : "book")}${state.isAdmin ? "Admin access" : active ? "Premium member" : "Student account"}</span></div>
+    <header class="home-intro dj-hero dj-unified-hero"><div class="dj-hero-top"><div class="dj-hero-copy"><p class="home-kicker">JFT-BASIC</p><h2>One Step Closer to Japan.</h2><p class="dj-hero-detail">Practice today. Pass with confidence.</p></div><span class="home-member ${hasAccess ? "is-premium" : ""}">${homeIcon(hasAccess ? "crown" : "book")}${state.isAdmin ? "Admin access" : active ? "Premium member" : "Student account"}</span></div>
     <section class="home-quick-stats dj-hero-stats" aria-label="Your practice overview"><div><span class="home-stat-icon">${homeIcon("layers")}</span><p><strong>${results.length}<small> / ${ALL_SET_IDS.length}</small></strong><span>Sets Completed</span></p></div><div><span class="home-stat-icon">${homeIcon("book")}</span><p><strong>${attempts}</strong><span>Total Attempts</span></p></div><div><span class="home-stat-icon">${homeIcon("trophy")}</span><p><strong>${best === null ? "—" : best + "%"}</strong><span>Best Score</span></p></div><button type="button" class="home-stats-refresh" id="refreshHomeStats" aria-label="Refresh stats" title="Saved stats appear immediately. Refresh to check the cloud.">↻</button></section>
     </header>
     <section class="home-tests" aria-labelledby="homeTestsTitle"><div class="home-section-title"><div><p class="dj-section-kicker">PRACTICE LIBRARY</p><h3 id="homeTestsTitle">Choose your mock test</h3></div></div><div class="home-collections">
@@ -1574,6 +1579,9 @@ function adminSettingsHTML() {
   return `<details id="djMockSettingsPanel" class="admin-feature-panel mb-2">
     <summary>Mock Test Settings</summary><div class="card"><div id="mockSettingsRows"><p class="muted">Open to load Mock Test Settings.</p></div><button id="djRefreshMockSettings" class="btn btn-ghost btn-sm mt-2">Refresh settings</button></div>
   </details>
+  <details id="djPastPublicationPanel" class="admin-feature-panel mb-2">
+    <summary>Past Mock Tests</summary><div class="card"><p class="muted small">Publish or unpublish individual past sets. Questions and saved results are preserved.</p><button type="button" id="djAddPastSet" class="btn btn-primary btn-sm mb-2">Add Past Mock Test</button><div id="djPastPublicationRows">Open to load past sets.</div><button type="button" id="djPastPublicationRefresh" class="btn btn-ghost btn-sm mt-2">Refresh settings</button></div>
+  </details>
   <div id="djLegacyDataSetup" hidden inert style="display:none" class="card mb-2"><h3 class="mb-2">Data Setup</h3>
     <p id="legacySetupStatus" class="muted small"></p>
     <div class="mock-admin-actions"><button class="btn btn-ghost btn-sm" id="exportLegacy">Back up original October–November bank</button>
@@ -1601,6 +1609,73 @@ function bindMockSettingsPanel(){
  }
  panel.ontoggle=()=>{if(panel.open)void load();};
  $("djRefreshMockSettings").onclick=()=>load(true);bindFastButtons(panel);
+}
+// Publication changes metadata only; existing question versions and result IDs stay stable.
+async function setPastPublication(id,published){
+ if(!state.isAdmin||deploymentReadOnly())throw Error('Admin access required.');
+ if(!/^past_[a-zA-Z0-9_-]{1,60}$/.test(id)||typeof published!=='boolean')throw Error('Invalid past set.');
+ const ref=doc(db,'appConfig','pastTests'),bankRef=doc(db,'pastQuestionBanks',id);
+ return runTransaction(db,async tx=>{
+  const [snapshot,bank]=await Promise.all([tx.get(ref),tx.get(bankRef)]);
+  const data=snapshot.data()||{},sets=Array.isArray(data.sets)?data.sets:[],old=sets.find(s=>s.id===id),indexed=data.byId?.[id];
+  if(!old||!indexed||old.idx!==indexed.idx||old.version!==indexed.version)throw Error('Set metadata changed or is incomplete. Re-save the set in Set management.');
+  if(published&&(!bank.exists()||bank.data()?.version!==old.version||!Array.isArray(bank.data()?.rows)||!bank.data().rows.length||SECTIONS.some(section=>!bank.data().rows.some(r=>r.section===section.key))))throw Error('A complete, matching question bank is required before publishing.');
+  if(old.isPublished===published&&indexed.isPublished===published&&(!bank.exists()||bank.data()?.published===published))return sets;
+  const next=sets.map(s=>s.id===id?{...s,isPublished:published}:s);
+  tx.update(ref,{sets:next,byId:{...data.byId,[id]:{...indexed,isPublished:published}}});
+  if(bank.exists())tx.update(bankRef,{published});
+  return next;
+ });
+}
+function bindPastPublicationPanel(){
+ const panel=$('djPastPublicationPanel'),host=$('djPastPublicationRows'),refresh=$('djPastPublicationRefresh'),add=$('djAddPastSet');
+ if(!panel||!host||!refresh)return;
+ let busy=false,loaded=false,knownSets=[];
+ const current=()=>state.isAdmin&&state.screen==='admin'&&adminTab==='settings'&&panel.isConnected;
+ function paint(sets){
+  if(!current())return;knownSets=sets;
+  host.innerHTML=sets.map(set=>'<div class="plan-row mock-setting-row"><div><b>'+esc(set.name)+'</b><p class="muted small">'+esc(set.access||'premium')+' · '+Number(set.questionCount||0)+' questions</p></div><span class="badge '+(set.isPublished?'badge-success':'badge-muted')+'">'+(set.isPublished?'Published':'Unpublished')+'</span><button type="button" class="btn btn-primary btn-sm" data-past-publication="'+esc(set.id)+'">'+(set.isPublished?'Unpublish':'Publish')+'</button><button type="button" class="btn btn-ghost btn-sm" data-past-edit="'+esc(set.id)+'">Edit</button><button type="button" class="btn btn-danger btn-sm" data-past-delete="'+esc(set.id)+'">Delete</button></div>').join('')||'<p class="muted">No imported past sets yet.</p>';
+  host.querySelectorAll('[data-past-publication]').forEach(button=>button.onclick=async()=>{
+   if(busy||!current())return;busy=true;button.disabled=true;refresh.disabled=true;
+   const set=sets.find(s=>s.id===button.dataset.pastPublication),publish=!set.isPublished;
+   try{
+    if(!await confirmAction((publish?'Publish ':'Unpublish ')+set.name+'? Existing results are preserved.'))return;
+    if(!current())return;
+    const next=await setPastPublication(set.id,publish);
+    if(experienceSession){experienceSession.pastLoaded=false;experienceSession.pastError='';}
+    paint(next);toast('Publication status updated','ok');
+   }catch(error){toast(error.message,'err');}finally{busy=false;refresh.disabled=false;if(button.isConnected)button.disabled=false;}
+  });
+  host.querySelectorAll('[data-past-edit]').forEach(button=>button.onclick=async()=>{
+   if(busy||!current())return;busy=true;button.disabled=true;
+   try{const set=sets.find(s=>s.id===button.dataset.pastEdit),bank=await getDocFromServer(doc(db,'pastQuestionBanks',set.id));if(!bank.exists())throw Error('Question bank not found.');if(current())openPastEditor({...set,rows:bank.data().rows||[]});}
+   catch(error){toast(error.message,'err');}finally{busy=false;if(button.isConnected)button.disabled=false;}
+  });
+  host.querySelectorAll('[data-past-delete]').forEach(button=>button.onclick=async()=>{
+   if(busy||!current())return;busy=true;button.disabled=true;refresh.disabled=true;
+   try{const set=sets.find(s=>s.id===button.dataset.pastDelete);if(!await confirmAction('Permanently delete '+set.name+' and its questions? Saved results remain. Use Unpublish to hide it without deleting; export a backup first.'))return;
+    if(!current()||deploymentReadOnly())return;
+    await deleteManagedSet(extraCollection('past'),set.id);
+    if(experienceSession){experienceSession.pastLoaded=false;experienceSession.pastError='';}
+    loaded=false;busy=false;await load(true);toast('Past set deleted; saved results preserved.','ok');
+   }catch(error){toast(error.message,'err');}finally{busy=false;refresh.disabled=false;if(button.isConnected)button.disabled=false;}
+  });
+ }
+ function openPastEditor(data){
+  if(!current())return;
+  adminTab='experience';render();
+  const kind=$('extraKind'),editor=$('aiBankJSON'),details=document.querySelector('details[data-feature="sets"]');
+  if(!kind||!editor||!details)return;
+  kind.value='past';editor.value=JSON.stringify(data,null,2);details.open=true;drawExtraQuestions();editor.scrollIntoView({block:'start'});
+ }
+ add.onclick=()=>{if(busy||!current())return;const draft=extraTemplate('past');draft.id='past_'+uuid().replaceAll('-','');draft.idx=Math.max(800000,...knownSets.map(s=>Number(s.idx)||0))+1;draft.name='New Past Mock Test';draft.rows=[];openPastEditor(draft);};
+ async function load(force=false){
+  if(!current()||!panel.open||busy||(!force&&loaded))return;
+  busy=true;refresh.disabled=true;host.textContent='Loading past sets…';
+  try{const snap=await getDocFromServer(doc(db,'appConfig','pastTests'));if(current()){paint(snap.data()?.sets||[]);loaded=true;}}
+  catch(error){if(current())host.textContent=error.message;}finally{busy=false;refresh.disabled=false;}
+ }
+ panel.ontoggle=()=>{if(panel.open)void load();};refresh.onclick=()=>load(true);
 }
 function renderMockSettings() {
   const target = $("mockSettingsRows");
@@ -1796,7 +1871,7 @@ if ($("mockGroup")) $("mockGroup").onchange = e => navigate("sets", {group:e.tar
   }
 
   const logoutBtn = $("logoutBtn");
-  if (logoutBtn) logoutBtn.onclick = logout;
+  if (logoutBtn) logoutBtn.onclick = confirmLogout;
   const supportBtn = $("supportBtn");
   if (supportBtn) supportBtn.onclick = () => {
     const number = String(appConfig.whatsappNumber || "").replace(/\D/g, "");
@@ -2699,6 +2774,7 @@ bindSetPicker();
     $("splitLegacy").onclick = splitLegacyBank;
     $("indexStudents").onclick = indexStudentDirectory;
     bindMockSettingsPanel();
+    bindPastPublicationPanel();
   }
 }
 
@@ -5190,6 +5266,7 @@ document.addEventListener("visibilitychange",()=>{
 function experienceAfterRender(){
  mountFreeVisitChat();bindHomeStatsRefresh();bindPasswordToggles();if($('shareSuccessBtn'))$('shareSuccessBtn').onclick=openSuccessFeedback;
  document.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>navigate('sets',{group:b.dataset.series}));if($('startRandomMock'))$('startRandomMock').onclick=startRandomMock;
+ if(experienceSession&&state.screen!=='past-sets'&&(experienceSession.pastLoaded||experienceSession.pastError)){experienceSession.pastLoaded=false;experienceSession.past=[];experienceSession.pastError='';}
  if(state.screen==='past-sets'){void loadPastList();if($('retryPastList'))$('retryPastList').onclick=()=>{experienceSession.pastLoaded=false;void loadPastList(true);};document.querySelectorAll('[data-past-start]').forEach(b=>b.onclick=()=>startPastMock(b.dataset.pastStart));}
  if(experienceSession&&state.screen!=='ai-tests')experienceSession.aiLoaded=false;if(state.user&&state.profile)void loadExperienceSession();if(state.screen==='ai-tests'){void loadAIList();if($('retryAIList'))$('retryAIList').onclick=()=>{experienceSession.aiLoaded=false;void loadAIList(true);};}
  document.querySelectorAll('[data-ai-start]').forEach(b=>b.onclick=()=>{const id=b.dataset.aiStart;modal('AI Mock Test','<p>The same timed exam rules apply. Japanese listening uses your device voice.</p><label><input type="checkbox" id="agreeAI"> I am ready to start.</label>',[{label:'Cancel',cls:'btn-ghost'},{label:'Start exam',keepOpen:true,onClick:()=>{if(!$('agreeAI').checked)return toast('Confirm you are ready.','warn');void startAIMock(id);}}]);});
@@ -5385,9 +5462,9 @@ async function djInitializeExistingRanks(){
 }
 function djMountOptimization(){
  if(!state.isAdmin||state.screen!=="admin"||adminTab!=="settings"||$("djOptimization"))return;
- const host=document.createElement("section");host.id="djOptimization";host.className="card mt-2 dj-optimization";
+ const host=document.createElement("details");host.id="djOptimization";host.className="admin-feature-panel mt-2 dj-optimization";
  const fields=Object.entries(DJ_OPT_FIELDS).map(([k,f])=>'<label>'+esc(f.label)+' (minutes)<input type="number" class="input" min="'+f.min+'" max="1440" step="1" id="djOpt-'+k+'"></label>').join("");
- host.innerHTML='<h3>Read, Write & Cache Control</h3><p class="muted small">Reduce unnecessary database reads and optional activity writes. Protected exam, payment, result and security operations always remain authoritative.</p><div class="dj-opt-version"><strong>Student cache version: <span id="djOptVersionValue"></span></strong><p class="muted small">Version refresh reaches students at the next normal configuration check, outside exams. It does not delete results or force a page reload.</p></div><h4>Cache durations</h4><div class="dj-opt-grid">'+fields+'</div><h4>Refresh behaviour</h4><div class="dj-opt-grid"><label>Admin Overview<select id="djOpt-overviewMode" class="input"><option value="fresh">Fresh on entry / manual refresh</option><option value="cache">Cache-first / manual refresh</option></select></label><label>Latest requests<select id="djOpt-requestMode" class="input"><option value="fresh">Fresh on entry</option><option value="cache">Cache-first</option></select></label><label>Student announcements<select id="djOpt-noticeMode" class="input"><option value="cached">Timed cache (recommended)</option><option value="entry">Only on screen entry if due</option><option value="live">Live while visible (higher reads)</option></select></label><label>Public reviews<select id="djOpt-reviewMode" class="input"><option value="cached">Timed cache</option><option value="entry">Only on Home entry if due</option></select></label></div><label><input id="djOpt-materialLogging" type="checkbox"> Record student study activity (optional analytics)</label><p class="muted small">Online = active within 7 minutes; presence writes keep that definition. Security and result saves are protected, not switchable.</p><div class="toolbar"><button class="btn btn-primary" id="djOptSave">Save controls</button><button class="btn btn-ghost" id="djOptReload">Refresh saved controls</button></div><h4>Refresh data manually</h4><label>Admin section<select id="djOptTarget" class="input"><option value="overview">Overview</option><option value="students">Students</option><option value="requests">Latest requests</option></select></label><button class="btn btn-ghost mt-2" id="djOptAdminRefresh">Refresh selected section</button><button class="btn btn-primary mt-2" id="djOptVersion">Refresh Student Caches / New Version</button><p class="muted small">One explicit generation change refreshes eligible caches on the next safe visit. Leaderboard keeps its minimum one-hour cache.</p><details class="admin-feature-panel mt-2"><summary>Advanced: one-time historical ranking setup</summary><p class="muted small">Existing historical ranks only. This is not a routine refresh.</p><button class="btn btn-primary" id="djInitRanking">Initialize existing ranks (one time)</button></details>';
+ host.innerHTML='<summary>Read, Write & Cache Control</summary><div class="card dj-optimization-content"><p class="muted small">Reduce unnecessary database reads and optional activity writes. Protected exam, payment, result and security operations always remain authoritative.</p><div class="dj-opt-version"><strong>Student cache version: <span id="djOptVersionValue"></span></strong><p class="muted small">Version refresh reaches students at the next normal configuration check, outside exams. It does not delete results or force a page reload.</p></div><h4>Cache durations</h4><div class="dj-opt-grid">'+fields+'</div><h4>Refresh behaviour</h4><div class="dj-opt-grid"><label>Admin Overview<select id="djOpt-overviewMode" class="input"><option value="fresh">Fresh on entry / manual refresh</option><option value="cache">Cache-first / manual refresh</option></select></label><label>Latest requests<select id="djOpt-requestMode" class="input"><option value="fresh">Fresh on entry</option><option value="cache">Cache-first</option></select></label><label>Student announcements<select id="djOpt-noticeMode" class="input"><option value="cached">Timed cache (recommended)</option><option value="entry">Only on screen entry if due</option><option value="live">Live while visible (higher reads)</option></select></label><label>Public reviews<select id="djOpt-reviewMode" class="input"><option value="cached">Timed cache</option><option value="entry">Only on Home entry if due</option></select></label></div><label><input id="djOpt-materialLogging" type="checkbox"> Record student study activity (optional analytics)</label><p class="muted small">Online = active within 7 minutes; presence writes keep that definition. Security and result saves are protected, not switchable.</p><div class="toolbar"><button class="btn btn-primary" id="djOptSave">Save controls</button><button class="btn btn-ghost" id="djOptReload">Refresh saved controls</button></div><h4>Refresh data manually</h4><label>Admin section<select id="djOptTarget" class="input"><option value="overview">Overview</option><option value="students">Students</option><option value="requests">Latest requests</option></select></label><button class="btn btn-ghost mt-2" id="djOptAdminRefresh">Refresh selected section</button><button class="btn btn-primary mt-2" id="djOptVersion">Refresh Student Caches / New Version</button><p class="muted small">One explicit generation change refreshes eligible caches on the next safe visit. Leaderboard keeps its minimum one-hour cache.</p><details class="admin-feature-panel mt-2"><summary>Advanced: one-time historical ranking setup</summary><p class="muted small">Existing historical ranks only. This is not a routine refresh.</p><button class="btn btn-primary" id="djInitRanking">Initialize existing ranks (one time)</button></details></div>';
  $("adminContent")?.prepend(host);
  function paint(){const opts=djOptimization();for(const k of Object.keys(DJ_OPT_FIELDS))$("djOpt-"+k).value=opts[k];for(const k of ["overviewMode","requestMode","noticeMode","reviewMode"])$("djOpt-"+k).value=opts[k];$("djOpt-materialLogging").checked=opts.materialLogging;$("djOptVersionValue").textContent=String(opts.version);}
  paint();
@@ -5474,7 +5551,7 @@ function mountCategoryEditor(){if($('categoryNameForm')||!$('extraKind'))return;
 
 async function mountExtraReports(){if($('extraReportList'))return;const host=document.createElement('section');host.className='card mt-2';host.innerHTML='<h3>AI / Random question reports</h3><div id="extraReportList">Loading…</div>';$('adminContent')?.append(host);try{const snap=await getDocs(query(collection(db,'extraQuestionReports'),where('status','==','open'),limit(30)));if(!host.isConnected)return;$('extraReportList').innerHTML=snap.docs.map(d=>'<article class="card"><strong>'+esc(d.data().setName)+'</strong><p>'+esc(d.data().question)+'</p><p>'+esc(d.data().reason)+'</p><button class="btn btn-ghost" data-resolve-extra="'+esc(d.id)+'">Resolve</button></article>').join('')||'<p>No open reports.</p>';host.querySelectorAll('[data-resolve-extra]').forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,'extraQuestionReports',b.dataset.resolveExtra),{status:'resolved',resolvedAt:serverTimestamp()});b.closest('article').remove();}catch(e){toast(e.message,'err');}});}catch(e){host.textContent=e.message;}}
 
-async function loadPastList(force=false){const s=experienceSession;if(!s||s.pastLoading||!force&&(s.pastLoaded||s.pastError))return;s.pastLoading=true;try{const snap=await getDocFromServer(doc(db,'appConfig','pastTests'));if(experienceSession!==s)return;s.past=snap.data()?.sets||[];s.pastLoaded=true;s.pastError='';}catch{s.pastError='Unable to load sets. Tap Refresh to retry.';}finally{s.pastLoading=false;if(experienceSession===s&&state.screen==='past-sets')render();}}
+async function loadPastList(force=false){const s=experienceSession;if(!s||s.pastLoading||!force&&(s.pastLoaded||s.pastError))return;s.pastLoading=true;try{const snap=await getDocFromServer(doc(db,'appConfig','pastTests'));if(experienceSession!==s||state.screen!=='past-sets')return;s.past=canonicalExtraSets(snap.data()||{});s.pastLoaded=true;s.pastError='';}catch{s.pastError='Unable to load sets. Tap Refresh to retry.';}finally{s.pastLoading=false;if(experienceSession===s&&state.screen==='past-sets')render();}}
 
 async function startPastMock(id){const uid=requireSession(),screen=state.screen;showPreparing('Past Mock Test','Preparing questions…');try{const set=await readExtraBank('past',id);if(state.user?.uid!==uid||state.screen!==screen)return;launchExtraExam(set);}catch(e){toast(e.message,'err');}finally{closeModal();}}
 

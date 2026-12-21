@@ -43,5 +43,8 @@ PASS: unnecessary pre-login guide promotion removed.
 PASS: install help is local, Android/iPhone fallback instructions are click-to-open; existing banner retained.
 PASS: Google sign-in duplicate guard, cancellation stays on login, explicit fallback and redirect result handling.
 PASS: only explicit logout signs out; temporary account errors retain Firebase session; guarded reconnect retry.
+PASS: profile logout requires explicit confirmation, cancel retains session.
+PASS: cache control initially collapsed.
 PASS: synthetic home HTML preserves old feature order, controls and responsive style anchors (visual browser render not verified).
 PASS: blocked storage fallback; account-scoped compact pending results; rank sync race and retry; 3-read result transaction, duplicate retry and missing-summary repair.
+PASS: Past test publication updates catalogue array and access index atomically, keeps set ID/version and other sets unchanged; repeated operation no writes; invalid bank and non-admin rejected; Add/Edit/Delete panel controls and delete confirmation present.

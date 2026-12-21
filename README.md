@@ -1,3 +1,7 @@
+> v6.6.5 release candidate — see START-HERE-v6.6.5.md.
+
+> v6.6.4 visual/Guide Book update — see START-HERE-v6.6.4.md.
+
 > Current update: v6.6.3 release candidate. See START-HERE-v6.6.3.md and FIRESTORE-INDEXES-v6.6.3.md before any deployment.
 
 # Dream Japan v4: upgrade नगरी चल्ने संस्करण
