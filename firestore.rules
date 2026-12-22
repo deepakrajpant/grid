@@ -221,6 +221,28 @@ match /users/{uid}/resultReviews/{setId} {
       && validRequest(request.resource.data));
    allow delete: if admin();
   }
+  // Compact read models: original source ACLs and generation must still match.
+  function packCurrent(){
+   let c=/databases/$(database)/documents/appConfig/mockTests;
+   let e=/databases/$(database)/documents/appConfig/officialExtras;
+   let m=/databases/$(database)/documents/appConfig/main;
+   return resource.data.available == true
+    && resource.data.version == get(m).data.get('contentVersions',{}).get('questions',-1)
+    && resource.data.sourceCatalog == (exists(c)?get(c).data.get('sets',{}):{})
+    && resource.data.legacySplit == (exists(c)?get(c).data.get('legacySplit',false):false)
+    && resource.data.sourceExtras == (exists(e)?get(e).data.get('byId',{}):{});
+  }
+  match /questionPacks/{id} {
+   allow get: if admin() || (signedIn() && packCurrent() &&
+     ((id in ['jftoctnovset_free','jftdecjanset_free','allQuestions_free'] && resource.data.access == 'free' && activeAccount())
+      || (id in ['jftoctnovset_premium','jftdecjanset_premium','allQuestions_premium'] && resource.data.access == 'premium' && paid())));
+   allow list: if admin();
+   allow write: if admin();
+  }
+  match /contentSummaries/{id} {
+   allow get: if admin() || id in ['plans','publicReviews'] || (signedIn() && id == 'globalNotices');
+   allow list, write: if admin();
+  }
   match /plans/{id} { allow read: if true; allow write: if admin(); }
   match /appConfig/{id} { allow read: if id != 'experience' || signedIn(); allow write: if admin(); }
 match /jftoctnovset/QORwII8D7qLZ7wuCDW36 {

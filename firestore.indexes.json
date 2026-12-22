@@ -506,6 +506,26 @@
       "collectionGroup": "appNotifications",
       "fieldPath": "message",
       "indexes": []
+    },
+    {
+      "collectionGroup": "questionPacks",
+      "fieldPath": "payload",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questionPacks",
+      "fieldPath": "sourceCatalog",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questionPacks",
+      "fieldPath": "sourceExtras",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "contentSummaries",
+      "fieldPath": "payload",
+      "indexes": []
     }
   ]
 }
