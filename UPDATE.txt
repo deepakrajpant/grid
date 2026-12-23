@@ -1,3 +1,17 @@
+Dream Japan v6.7.20 — Admin public notification fallback
+Replace index.html, script.js and sw.js. All previous fixes included.
+- On Admin Home, valid current appConfig/main public notifications are
+  displayed without extra queries. If public summary is missing/stale,
+  use older public summary if available; otherwise bounded active broadcast
+  notification query (up to 100, same global source as student flow).
+- Only all-audience broadcast notifications are included. UID-targeted,
+  audience-scoped and inactive messages excluded. No private student reads.
+- Fallback saved inside existing browser main config cache for one hour,
+  invalidated by notice/content version changes. No Firebase write,
+  duplicate concurrent request or private data exposure. Errors back off.
+- 27 local static/mocked suites passed. Actual Firebase sign-in and notice
+  display should be tested. No new Rules/indexes or live deployment.
+
 Dream Japan v6.7.19 — Clean Students list
 Replace index.html, script.js and sw.js. Includes all previous fixes.
 - Removed normal Loaded List / Saved List date and time from Students UI,

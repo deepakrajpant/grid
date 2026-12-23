@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.7.19 — Cleaner Students list
+   v6.7.20 — Admin public notice fallback
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -6003,12 +6003,49 @@ function mountFeedback(){
  $('viewMoreExperience').onclick=()=>modal('Student experiences','<div class="dj-feedback-grid dj-review-list">'+dreamJapanReviewCards(experienceSession?.reviews||[])+'</div>',[{label:'Close',cls:'btn-ghost'},{label:'Add your experience here',cls:'btn-primary',onClick:()=>{openSuccessFeedback();},keepOpen:true}]);
 }
 let djAdminPreviewSession=null;
-function djAdminNoticeSummary(config=appConfig){
+function djAdminConfiguredNoticeSummary(config=appConfig){
  const entry=config.publicContent?.notices,version=djContentVersion("notices",config);
- if(entry?.version!==version||entry.unavailable===true||typeof entry.payload!=="string")return {rows:[],partial:true};
+ if(entry?.version!==version||entry.unavailable===true||typeof entry.payload!=="string")return {rows:[],partial:true,valid:false};
  try{const data=JSON.parse(entry.payload),rows=Array.isArray(data)?data:data?.rows;
-  return {rows:Array.isArray(rows)?rows.filter(n=>n?.targetUid==="all"&&n.active===true):[],partial:!Array.isArray(rows)||data?.hasScopedNotices===true};
- }catch{return {rows:[],partial:true};}
+  return {rows:Array.isArray(rows)?rows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all")):[],partial:!Array.isArray(rows)||data?.hasScopedNotices===true,valid:Array.isArray(rows)};
+ }catch{return {rows:[],partial:true,valid:false};}
+}
+function djAdminNoticeSummary(config=appConfig){
+ const shared=djAdminConfiguredNoticeSummary(config);
+ if(shared.valid&&(!shared.partial||shared.rows.length))return shared;
+ const saved=config._djAdminNoticeFallback;
+ if(saved&&saved.version===djContentVersion("notices",config)&&saved.generation===(Number(config.optimization?.version)||1)&&Array.isArray(saved.rows))
+  return {rows:saved.rows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all")),partial:false,valid:true};
+ return shared;
+}
+let djAdminNoticeFallbackJob=null,djAdminNoticeFallbackRetry=0;
+async function djEnsureAdminNoticeFallback(){
+ // Fallback is for the signed-in admin's learning preview only; never query private notices.
+ if(!state.isAdmin||!state.user||!state.authoritativeProfile||!djMainCheckedAt||state.screen==="admin"||state.exam||state.practice||document.hidden||navigator.onLine===false)return;
+ const shared=djAdminConfiguredNoticeSummary();
+ if(shared.valid&&(!shared.partial||shared.rows.length))return;
+ const version=djContentVersion("notices"),generation=djDataVersion(),saved=appConfig._djAdminNoticeFallback,now=Date.now();
+ if(saved&&saved.version===version&&saved.generation===generation&&Array.isArray(saved.rows)&&now>=saved.at&&now-saved.at<djContentCheckIntervalMs())return;
+ if(djAdminNoticeFallbackJob||now<djAdminNoticeFallbackRetry)return;
+ const uid=state.user.uid,authAt=authGeneration;
+ const work=(async()=>{
+  try{
+   // If an older version has a confirmed merged summary, read that single summary first.
+   const legacy=await djReadSmallSummary("notices","globalNotices"),oldRows=Array.isArray(legacy)?legacy:legacy?.rows;
+   let rows;
+   if(Array.isArray(oldRows)&&(!legacy?.hasScopedNotices||oldRows.length))rows=oldRows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all"));
+   else{
+    const snap=await getDocsFromServer(query(collection(db,"appNotifications"),where("targetUid","==","all"),where("active","==",true),limit(100)));
+    rows=snap.docs.map(djPublicNotice).filter(Boolean);
+   }
+   if(state.user?.uid!==uid||authGeneration!==authAt||!state.isAdmin||djContentVersion("notices")!==version||djDataVersion()!==generation)return;
+   const current=djAdminConfiguredNoticeSummary();if(current.valid&&(!current.partial||current.rows.length))return;
+   // Browser-only fallback in the existing main config cache. No Firestore write.
+   appConfig={...appConfig,_djAdminNoticeFallback:{version,generation,at:Date.now(),rows}};
+   await publicCache("main",appConfig);djAdminNoticeFallbackRetry=0;mountNotifications();mountHomeNotices();
+  }catch(e){djAdminNoticeFallbackRetry=Date.now()+djOptionalRetryDelay(e,15*60000);console.warn("Admin public notice fallback unavailable",e.code);}
+ })();
+ djAdminNoticeFallbackJob=work;try{await work;}finally{if(djAdminNoticeFallbackJob===work)djAdminNoticeFallbackJob=null;}
 }
 function djAdminNoticePreviewState(){
  const scope=String(state.user?.uid||"")+":"+djContentVersion("notices");
@@ -6029,12 +6066,13 @@ function djBindAdminNoticePreview(host){
 function djMountAdminNoticePreview(placement){
  const home=placement==="home",id=home?"homeNoticeCards":"djNotifications",parent=home?document.querySelector(".home-main"):document.body;
  if(!state.isAdmin||!state.user||!parent||["admin","exam","practice","loading"].includes(state.screen)||home&&state.screen!=="home"){ $(id)?.remove();return; }
+ if(home)void djEnsureAdminNoticeFallback();
  const summary=djAdminNoticeSummary(),rows=djAdminNoticePreviewRows(placement);
  const incomplete=home&&summary.partial;
  if(!rows.length&&!incomplete){$(id)?.remove();return;}
  let host=$(id);if(!host){host=document.createElement(home?"section":"aside");host.id=id;host.className=home?"dj-home-notices":"dj-notifications";host.setAttribute("aria-label","Student notification preview");parent.append(host);}
  host.hidden=!home&&!!document.querySelector("#modal.show");const sig=JSON.stringify([rows,incomplete]);if(host.dataset.signature===sig)return;host.dataset.signature=sig;
- host.innerHTML=djAdminNoticePreviewCards(rows)+(incomplete?'<p class="muted small">Preview uses the saved public configuration only. Audience-specific / individual notices can be managed in App & rewards; no extra notification read here.</p>':'');
+ host.innerHTML=djAdminNoticePreviewCards(rows)+(incomplete?'<p class="muted small">Waiting for public notification configuration. Individual and audience-specific notices remain separate.</p>':'');
  djBindAdminNoticePreview(host);
 }
 function mountNotifications(){if(state.isAdmin){djMountAdminNoticePreview("center");return;}const s=experienceSession;if(!s||!state.user)return;let host=$('djNotifications');if(!host){host=document.createElement('aside');host.id='djNotifications';host.className='dj-notifications';host.setAttribute('aria-live','polite');document.body.append(host);}host.hidden=state.screen==='admin'||!!document.querySelector('#modal.show');const rows=s.notifications.filter(n=>n.placement!=='home'&&(!['exam','practice'].includes(state.screen)||n.localSecurity)&&noticeEligible(n)).sort((a,b)=>Number(!!b.localSecurity)-Number(!!a.localSecurity)||securityMs(b.createdAt)-securityMs(a.createdAt));const sig=JSON.stringify(rows);if(host.dataset.signature===sig)return;host.dataset.signature=sig;host.innerHTML=rows.map(n=>'<article class="card dj-notice notice-'+(n.type==='invite'?'invite':n.type==='warning'?'warning':'announcement')+'">'+noticeCardBody(n)+'</article>').join('');bindNoticeButtons(host,rows);}
@@ -6464,7 +6502,7 @@ function djWriteDomains(ref){
  return [];
 }
 function djVersionFields(domains){return {contentVersions:Object.fromEntries([...domains].map(d=>[d,increment(1)]))};}
-function djSanitizeMainArgs(args){if(args[0]?.path==='appConfig/main'&&args[1]&&typeof args[1]==="object"){args=[...args];args[1]={...args[1]};delete args[1].contentVersions;delete args[1].summaryStatus;delete args[1].packStatus;delete args[1].publicContent;}return args;}
+function djSanitizeMainArgs(args){if(args[0]?.path==='appConfig/main'&&args[1]&&typeof args[1]==="object"){args=[...args];args[1]={...args[1]};delete args[1]._djAdminNoticeFallback;delete args[1].contentVersions;delete args[1].summaryStatus;delete args[1].packStatus;delete args[1].publicContent;}return args;}
 async function djVersionedWrite(method,args){
  requireWritableDeployment();args=djSanitizeMainArgs(args);const domains=djWriteDomains(args[0]);
  if(!domains.length)return ({set:firebase_setDoc,update:firebase_updateDoc,delete:firebase_deleteDoc})[method](...args);
