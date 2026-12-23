@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.7.20 — Admin public notice fallback
+   v6.7.21 — Matching student-facing admin preview
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -3892,7 +3892,7 @@ function djConfigCheckDue(now=Date.now()){
 function djMainListenerHealthy(){return !state.isAdmin&&!!experienceSession?.versionWatch&&!!experienceSession.versionServerSeen&&!!experienceSession.versionConnected;}
 function djNoteMainServer(data){
  djAcceptMainConfig(data,!djMainCheckedAt);djMainCheckedAt=Date.now();djMainServerRevision++;djMainErrorUntil=0;djMainRetryDelay=0;
- void publicCache("main",appConfig);if(state.isAdmin&&state.authoritativeProfile&&!state.exam&&!state.practice){mountNotifications();mountHomeNotices();}return appConfig;
+ void publicCache("main",appConfig);if(state.isAdmin&&state.authoritativeProfile&&!state.exam&&!state.practice){mountFeedback();mountNotifications();mountHomeNotices();}return appConfig;
 }
 async function readAppConfig(force=false) {
  if(!force&&(djMainListenerHealthy()||!djConfigCheckDue()))return appConfig;
@@ -4127,7 +4127,7 @@ function djAuthoritativeListener(ref,onError=()=>{}){
 }
 let authGeneration = 0;let authHasResolved=false;
 async function handleAuthSession(user) {
-  authHasResolved=true;const generation = ++authGeneration;djAdminPreviewSession=null;
+  authHasResolved=true;const generation = ++authGeneration;djAdminPreviewSession=null;djAdminScopedMemory=null;
   securityStop();
   resetExperienceSession();
   experienceConfig={...EXPERIENCE_DEFAULTS};state.authoritativeProfile=false;state.accountLoadError=null;
@@ -5994,15 +5994,42 @@ function dreamJapanReviewCards(rows){
  return rows.map(r=>{const stars=Number(r.rating),valid=Number.isInteger(stars)&&stars>=1&&stars<=5;return '<article class="card dj-student-review"><strong class="dj-review-name">'+esc(r.name)+'</strong><p class="dj-review-text">'+esc(r.text)+'</p>'+(valid?'<p class="dj-stars" aria-label="'+stars+' out of 5 stars">'+'★'.repeat(stars)+'<span class="dj-star-empty" aria-hidden="true">'+'☆'.repeat(5-stars)+'</span></p>':'')+'</article>';}).join('')||'<p class="muted">Student experiences will appear here.</p>';
 }
 
+function djAdminReviewSummary(config=appConfig){
+ const version=djContentVersion("reviews",config),entry=config.publicContent?.reviews;
+ if(entry?.version===version&&typeof entry.payload==="string"&&entry.unavailable!==true)try{
+  const rows=JSON.parse(entry.payload);if(Array.isArray(rows))return {rows:rows.map(djPublicReview).filter(Boolean),current:true};
+ }catch{}
+ const saved=config._djAdminReviewFallback;
+ if(saved?.version===version&&saved.generation===(Number(config.optimization?.version)||1)&&Array.isArray(saved.rows))return {rows:saved.rows,current:false,at:saved.at||0};
+ return {rows:[],current:false,at:0};
+}
+let djAdminReviewJob=null,djAdminReviewRetry=0;
+async function djEnsureAdminReviews(){
+ if(!state.isAdmin||!state.user||!state.authoritativeProfile||!djMainCheckedAt||state.screen!=="home"||document.hidden||navigator.onLine===false)return;
+ const current=djAdminReviewSummary(),now=Date.now();if(current.current||current.at&&now>=current.at&&now-current.at<djContentCheckIntervalMs()||djAdminReviewJob||now<djAdminReviewRetry)return;
+ const uid=state.user.uid,authAt=authGeneration,version=djContentVersion("reviews"),generation=djDataVersion();
+ const work=(async()=>{try{
+  let rows=await djReadSmallSummary("reviews","publicReviews");
+  if(!Array.isArray(rows)){const snap=await getDocsFromServer(query(collection(db,"publicReviews"),orderBy("publishedAt","desc"),limit(12)));rows=snap.docs.map(d=>d.data());}
+  if(!state.isAdmin||state.user?.uid!==uid||authGeneration!==authAt||djContentVersion("reviews")!==version||djDataVersion()!==generation||djAdminReviewSummary().current)return;
+  appConfig={...appConfig,_djAdminReviewFallback:{version,generation,at:Date.now(),rows:rows.map(djPublicReview).filter(Boolean)}};
+  void publicCache("main",appConfig);djAdminReviewRetry=0;mountFeedback();
+ }catch(e){djAdminReviewRetry=Date.now()+djOptionalRetryDelay(e,15*60000);console.warn("Public reviews preview unavailable",e.code);}})();
+ djAdminReviewJob=work;try{await work;}finally{if(djAdminReviewJob===work)djAdminReviewJob=null;}
+}
 function mountFeedback(){
- if(state.isAdmin){$("djFeedback")?.remove();return;}
  if(state.screen!=='home')return;const main=document.querySelector('.home-main');if(!main)return;
+ if(state.isAdmin)void djEnsureAdminReviews();
  let host=$('djFeedback');if(!host){host=document.createElement('section');host.id='djFeedback';main.append(host);}
- const rows=experienceSession?.reviews||[];
+ const rows=state.isAdmin?djAdminReviewSummary().rows:experienceSession?.reviews||[];
  host.innerHTML='<div class="home-section-title"><h3>Student experiences</h3><button type="button" class="btn btn-ghost btn-sm" id="viewMoreExperience">View more</button></div><div class="dj-feedback-grid">'+dreamJapanReviewCards(rows.slice(0,3))+'</div>';
- $('viewMoreExperience').onclick=()=>modal('Student experiences','<div class="dj-feedback-grid dj-review-list">'+dreamJapanReviewCards(experienceSession?.reviews||[])+'</div>',[{label:'Close',cls:'btn-ghost'},{label:'Add your experience here',cls:'btn-primary',onClick:()=>{openSuccessFeedback();},keepOpen:true}]);
+ $('viewMoreExperience').onclick=()=>modal('Student experiences','<div class="dj-feedback-grid dj-review-list">'+dreamJapanReviewCards(state.isAdmin?djAdminReviewSummary().rows:experienceSession?.reviews||[])+'</div>',[{label:'Close',cls:'btn-ghost'},{label:'Add your experience here',cls:'btn-primary',onClick:()=>{openSuccessFeedback();},keepOpen:true}]);
 }
 let djAdminPreviewSession=null;
+let djAdminScopedMemory=null;
+function djAdminScopedNoticeKey(){return "dj_admin_broadcast_preview:"+String(state.user?.uid||"");}
+function djAdminScopedNoticeCache(config=appConfig){if(!state.isAdmin||!state.user)return null;let disk=null;try{disk=JSON.parse(djLocalStorage.getItem(djAdminScopedNoticeKey())||"null");}catch{}for(const saved of [djAdminScopedMemory,disk])if(saved?.uid===state.user.uid&&saved.version===djContentVersion("notices",config)&&saved.generation===(Number(config.optimization?.version)||1)&&Array.isArray(saved.rows)){djAdminScopedMemory=saved;return saved;}return null;}
+function djAdminBroadcastNotice(d){const n=d.data(),audience=n.audience||"all";if(n.targetUid!=="all"||n.active!==true||!["all","free","premium","expired","new"].includes(audience))return null;const clean=djPublicNotice({id:d.id,data:()=>({...n,audience:"all"})});return clean?{...clean,audience}:null;}
 function djAdminConfiguredNoticeSummary(config=appConfig){
  const entry=config.publicContent?.notices,version=djContentVersion("notices",config);
  if(entry?.version!==version||entry.unavailable===true||typeof entry.payload!=="string")return {rows:[],partial:true,valid:false};
@@ -6011,37 +6038,37 @@ function djAdminConfiguredNoticeSummary(config=appConfig){
  }catch{return {rows:[],partial:true,valid:false};}
 }
 function djAdminNoticeSummary(config=appConfig){
- const shared=djAdminConfiguredNoticeSummary(config);
- if(shared.valid&&(!shared.partial||shared.rows.length))return shared;
- const saved=config._djAdminNoticeFallback;
- if(saved&&saved.version===djContentVersion("notices",config)&&saved.generation===(Number(config.optimization?.version)||1)&&Array.isArray(saved.rows))
-  return {rows:saved.rows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all")),partial:false,valid:true};
- return shared;
+ const shared=djAdminConfiguredNoticeSummary(config),saved=config._djAdminNoticeFallback;
+ const matchingSaved=saved&&saved.version===djContentVersion("notices",config)&&saved.generation===(Number(config.optimization?.version)||1)&&Array.isArray(saved.rows);
+ const publicRows=shared.valid&&!shared.partial?shared.rows:[...shared.rows,...(matchingSaved?saved.rows:[])];
+ const scoped=shared.valid&&!shared.partial?null:djAdminScopedNoticeCache(config),rows=[...publicRows,...(scoped?.rows||[])].filter(n=>n?.targetUid==="all"&&n.active===true);
+ return {rows:[...new Map(rows.map(n=>[n.id,n])).values()],partial:!shared.valid&&!matchingSaved||shared.partial&&!scoped,valid:shared.valid||!!matchingSaved||!!scoped};
 }
 let djAdminNoticeFallbackJob=null,djAdminNoticeFallbackRetry=0;
 async function djEnsureAdminNoticeFallback(){
- // Fallback is for the signed-in admin's learning preview only; never query private notices.
+ // Admin sees broadcasts across audiences, never a notification targeted to an individual UID.
  if(!state.isAdmin||!state.user||!state.authoritativeProfile||!djMainCheckedAt||state.screen==="admin"||state.exam||state.practice||document.hidden||navigator.onLine===false)return;
  const shared=djAdminConfiguredNoticeSummary();
- if(shared.valid&&(!shared.partial||shared.rows.length))return;
- const version=djContentVersion("notices"),generation=djDataVersion(),saved=appConfig._djAdminNoticeFallback,now=Date.now();
- if(saved&&saved.version===version&&saved.generation===generation&&Array.isArray(saved.rows)&&now>=saved.at&&now-saved.at<djContentCheckIntervalMs())return;
+ if(shared.valid&&!shared.partial)return;
+ const version=djContentVersion("notices"),generation=djDataVersion(),saved=appConfig._djAdminNoticeFallback,scoped=djAdminScopedNoticeCache(),now=Date.now();
+ if(scoped&&now>=scoped.at&&now-scoped.at<djContentCheckIntervalMs()&&(shared.valid||saved&&saved.version===version&&saved.generation===generation&&Array.isArray(saved.rows)))return;
  if(djAdminNoticeFallbackJob||now<djAdminNoticeFallbackRetry)return;
  const uid=state.user.uid,authAt=authGeneration;
  const work=(async()=>{
   try{
-   // If an older version has a confirmed merged summary, read that single summary first.
-   const legacy=await djReadSmallSummary("notices","globalNotices"),oldRows=Array.isArray(legacy)?legacy:legacy?.rows;
+   const legacy=shared.valid?null:await djReadSmallSummary("notices","globalNotices"),oldRows=Array.isArray(legacy)?legacy:legacy?.rows;
    let rows;
-   if(Array.isArray(oldRows)&&(!legacy?.hasScopedNotices||oldRows.length))rows=oldRows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all"));
+   if(Array.isArray(oldRows)&&!legacy?.hasScopedNotices)rows=oldRows.filter(n=>n?.targetUid==="all"&&n.active===true&&(!n.audience||n.audience==="all"));
    else{
     const snap=await getDocsFromServer(query(collection(db,"appNotifications"),where("targetUid","==","all"),where("active","==",true),limit(100)));
-    rows=snap.docs.map(djPublicNotice).filter(Boolean);
+    rows=snap.docs.map(djAdminBroadcastNotice).filter(Boolean);
    }
    if(state.user?.uid!==uid||authGeneration!==authAt||!state.isAdmin||djContentVersion("notices")!==version||djDataVersion()!==generation)return;
-   const current=djAdminConfiguredNoticeSummary();if(current.valid&&(!current.partial||current.rows.length))return;
-   // Browser-only fallback in the existing main config cache. No Firestore write.
-   appConfig={...appConfig,_djAdminNoticeFallback:{version,generation,at:Date.now(),rows}};
+   const current=djAdminConfiguredNoticeSummary();if(current.valid&&!current.partial)return;
+   const at=Date.now(),publicRows=rows.filter(n=>!n.audience||n.audience==="all"),scopedRows=rows.filter(n=>n.audience&&n.audience!=="all");
+   // Keep audience-specific broadcast previews out of the shared config cache.
+   const scopedEntry={uid,version,generation,at,rows:scopedRows};djAdminScopedMemory=scopedEntry;try{djLocalStorage.setItem(djAdminScopedNoticeKey(),JSON.stringify(scopedEntry));}catch{}
+   appConfig={...appConfig,_djAdminNoticeFallback:{version,generation,at,rows:publicRows}};
    await publicCache("main",appConfig);djAdminNoticeFallbackRetry=0;mountNotifications();mountHomeNotices();
   }catch(e){djAdminNoticeFallbackRetry=Date.now()+djOptionalRetryDelay(e,15*60000);console.warn("Admin public notice fallback unavailable",e.code);}
  })();
@@ -6059,9 +6086,10 @@ function djAdminNoticePreviewRows(placement,now=Date.now()){
   (placement==="home"?n.placement==="home":n.placement!=="home")&&(!n.screen||n.screen==="all"||n.screen===state.screen)&&
   (!n.startsAt||securityMs(n.startsAt)<=now)&&(!n.expiresAt||securityMs(n.expiresAt)>now)&&!preview.dismissed.has(n.id)).sort((a,b)=>securityMs(b.createdAt)-securityMs(a.createdAt));
 }
-function djAdminNoticePreviewCards(rows){return rows.map(n=>'<article class="card dj-notice notice-'+(n.type==="invite"?"invite":n.type==="warning"?"warning":"announcement")+'"><small class="muted">Student preview · '+esc(n.audience||"all")+(n.trigger==="invite"?" · after referral":"")+'</small><div class="notice-heading"><img src="./icons/icon-512.png" alt="Dream Japan"><strong>'+esc(n.title)+'</strong></div>'+(n.placement==="home"?'<div>'+passageHTML(n.message)+'</div>':'<p>'+esc(n.message)+'</p>')+(n.type==="invite"?'<span class="notice-cta">Invite friend (preview)</span>':'')+'<button type="button" aria-label="Hide preview" data-admin-dismiss-notice="'+esc(n.id)+'">×</button></article>').join("");}
+function djAdminNoticePreviewCards(rows,home){return rows.map(n=>'<article class="'+(home?'':'card dj-notice ')+'notice-'+(n.type==='invite'?'invite':n.type==='warning'?'warning':'announcement')+'">'+noticeCardBody(n)+'</article>').join("");}
 function djBindAdminNoticePreview(host){
- host.querySelectorAll("[data-admin-dismiss-notice]").forEach(b=>b.onclick=()=>{djAdminNoticePreviewState().dismissed.add(b.dataset.adminDismissNotice);mountNotifications();mountHomeNotices();});
+ host.querySelectorAll("[data-dismiss-notice]").forEach(b=>b.onclick=()=>{djAdminNoticePreviewState().dismissed.add(b.dataset.dismissNotice);mountNotifications();mountHomeNotices();});
+ host.querySelectorAll("[data-notice-invite]").forEach(b=>b.onclick=()=>openInvite());
 }
 function djMountAdminNoticePreview(placement){
  const home=placement==="home",id=home?"homeNoticeCards":"djNotifications",parent=home?document.querySelector(".home-main"):document.body;
@@ -6070,9 +6098,9 @@ function djMountAdminNoticePreview(placement){
  const summary=djAdminNoticeSummary(),rows=djAdminNoticePreviewRows(placement);
  const incomplete=home&&summary.partial;
  if(!rows.length&&!incomplete){$(id)?.remove();return;}
- let host=$(id);if(!host){host=document.createElement(home?"section":"aside");host.id=id;host.className=home?"dj-home-notices":"dj-notifications";host.setAttribute("aria-label","Student notification preview");parent.append(host);}
+ let host=$(id);if(!host){host=document.createElement(home?"section":"aside");host.id=id;host.className=home?"dj-home-notices":"dj-notifications";host.setAttribute("aria-label","Student notification preview");if(home&&$("djFeedback"))$("djFeedback").before(host);else parent.append(host);}
  host.hidden=!home&&!!document.querySelector("#modal.show");const sig=JSON.stringify([rows,incomplete]);if(host.dataset.signature===sig)return;host.dataset.signature=sig;
- host.innerHTML=djAdminNoticePreviewCards(rows)+(incomplete?'<p class="muted small">Waiting for public notification configuration. Individual and audience-specific notices remain separate.</p>':'');
+ host.innerHTML=djAdminNoticePreviewCards(rows,home);
  djBindAdminNoticePreview(host);
 }
 function mountNotifications(){if(state.isAdmin){djMountAdminNoticePreview("center");return;}const s=experienceSession;if(!s||!state.user)return;let host=$('djNotifications');if(!host){host=document.createElement('aside');host.id='djNotifications';host.className='dj-notifications';host.setAttribute('aria-live','polite');document.body.append(host);}host.hidden=state.screen==='admin'||!!document.querySelector('#modal.show');const rows=s.notifications.filter(n=>n.placement!=='home'&&(!['exam','practice'].includes(state.screen)||n.localSecurity)&&noticeEligible(n)).sort((a,b)=>Number(!!b.localSecurity)-Number(!!a.localSecurity)||securityMs(b.createdAt)-securityMs(a.createdAt));const sig=JSON.stringify(rows);if(host.dataset.signature===sig)return;host.dataset.signature=sig;host.innerHTML=rows.map(n=>'<article class="card dj-notice notice-'+(n.type==='invite'?'invite':n.type==='warning'?'warning':'announcement')+'">'+noticeCardBody(n)+'</article>').join('');bindNoticeButtons(host,rows);}
@@ -6502,7 +6530,7 @@ function djWriteDomains(ref){
  return [];
 }
 function djVersionFields(domains){return {contentVersions:Object.fromEntries([...domains].map(d=>[d,increment(1)]))};}
-function djSanitizeMainArgs(args){if(args[0]?.path==='appConfig/main'&&args[1]&&typeof args[1]==="object"){args=[...args];args[1]={...args[1]};delete args[1]._djAdminNoticeFallback;delete args[1].contentVersions;delete args[1].summaryStatus;delete args[1].packStatus;delete args[1].publicContent;}return args;}
+function djSanitizeMainArgs(args){if(args[0]?.path==='appConfig/main'&&args[1]&&typeof args[1]==="object"){args=[...args];args[1]={...args[1]};delete args[1]._djAdminNoticeFallback;delete args[1]._djAdminReviewFallback;delete args[1].contentVersions;delete args[1].summaryStatus;delete args[1].packStatus;delete args[1].publicContent;}return args;}
 async function djVersionedWrite(method,args){
  requireWritableDeployment();args=djSanitizeMainArgs(args);const domains=djWriteDomains(args[0]);
  if(!domains.length)return ({set:firebase_setDoc,update:firebase_updateDoc,delete:firebase_deleteDoc})[method](...args);
@@ -6533,8 +6561,9 @@ async function runTransaction(database,callback,...options){let committedDomains
  },...options);await djRefreshSmallSummaries(committedDomains);return value;}
 
 function openSuccessFeedback(){
- const session=experienceSession;if(!session||session.uid!==state.user?.uid)return;
+ const session=experienceSession;if(!state.isAdmin&&(!session||session.uid!==state.user?.uid))return;
  modal('Share your success','<form id="feedbackForm" class="dj-feedback-form"><label for="feedbackRating">Rating</label><select id="feedbackRating" class="input">'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+(n===1?' star':' stars')+'</option>').join('')+'</select><label for="feedbackText">Your experience</label><textarea id="feedbackText" class="input" maxlength="2000" rows="4" required></textarea><label class="dj-check"><input type="checkbox" id="feedbackPassed" required> <span>I passed my exam and consent to sharing my name and experience.</span></label><button type="submit" class="btn btn-primary btn-block" id="submitFeedback">Submit feedback</button></form>',[{label:'Close',cls:'btn-ghost'}]);
+ if(state.isAdmin){$('submitFeedback').disabled=true;$('feedbackForm').onsubmit=event=>event.preventDefault();return;}
  $('feedbackForm').onsubmit=async event=>{event.preventDefault();if(state.user?.uid!==session.uid){closeModal();return;}const text=$('feedbackText').value.trim();if(text.length<10||!$('feedbackPassed').checked)return toast('Write at least 10 characters and confirm your consent.','warn');const button=$('submitFeedback');button.disabled=true;try{await setDoc(doc(db,'studentFeedback',session.uid),{uid:session.uid,name:String(state.profile.name||'Student').slice(0,80),text,rating:Number($('feedbackRating').value),passed:true,status:'pending',updatedAt:serverTimestamp()});if(state.user?.uid!==session.uid)return;closeModal();$('shareSuccessBtn')?.focus();toast('Thank you. Your feedback was submitted.','ok');}catch(error){toast(error.message,'err');}finally{if(button.isConnected)button.disabled=false;}};
  $('feedbackText').focus();
 }
@@ -6553,8 +6582,9 @@ function bindPasswordToggles(){
 
 // Capture only syntactically valid invite codes; Auth redirect may clear the URL.
 try{const code=new URL(location.href).searchParams.get('invite');if(/^DJ-[0-9]{12}$/.test(code||''))djSessionStorage.setItem('pendingInvite',code);}catch{}
-async function openInvite(){const s=experienceSession;if(!s)return;modal('Invite a friend','<p id="referralStatus" role="status">Loading your invite…</p><div id="referralActions"></div>');try{s.referral=await experienceCall('ensureReferral');if(experienceSession===s&&$('referralStatus'))drawReferral();}catch(e){if($('referralStatus'))$('referralStatus').textContent=e.message;}}
-function drawReferral(){const s=experienceSession,r=s?.referral;if(!r||!$('referralStatus'))return;$('referralStatus').textContent='Your code: '+r.code+' · Reward credit: NPR '+(r.balance||0);$('referralActions').innerHTML='<div class="dj-invite-actions"><button type="button" class="btn btn-primary" id="shareReferral">Share invite link</button><button type="button" class="btn btn-ghost" id="copyInvite">Copy code</button></div>'+(r.locked?'<p>Your invite code is locked after premium activation.</p>':'<label>Friend’s invite code<input id="friendCode" class="input" maxlength="32" value="'+esc(r.appliedCode||'')+'"></label><div class="dj-invite-actions"><button type="button" class="btn btn-ghost" id="pasteInvite">Paste</button><button type="button" class="btn btn-primary" id="saveReferral">Save invite</button></div>');$('copyInvite').onclick=()=>copyText(r.code);$('shareReferral').onclick=async()=>{const url=new URL(location.href);url.searchParams.set('invite',r.code);url.hash='';const text=experienceConfig.referralMessage.replaceAll('{code}',r.code).replaceAll('{amount}',String(rewardAmount(experienceConfig)))+'\n'+url.href;try{if(navigator.share)await navigator.share({title:'Dream Japan invitation',text});else await copyText(text);}catch(e){if(e.name!=='AbortError')await copyText(text);}};if($('pasteInvite'))$('pasteInvite').onclick=async()=>{try{const raw=await navigator.clipboard.readText();let code=raw.trim();try{code=new URL(code).searchParams.get('invite')||code;}catch{}$('friendCode').value=code.toUpperCase();}catch{toast('Touch and hold the code field, then choose Paste.','warn');$('friendCode')?.focus();}};if($('saveReferral'))$('saveReferral').onclick=async()=>{const b=$('saveReferral');b.disabled=true;try{await experienceCall('applyReferral',{code:$('friendCode').value.trim().toUpperCase()});s.referral=null;s.inviteApplied=true;await openInvite();toast('Invite saved','ok');}catch(e){toast(e.message,'err');}finally{if(b.isConnected)b.disabled=false;}};}
+async function openInvite(){if(state.isAdmin){modal('Invite a friend','<p id="referralStatus" role="status">Your code: Student referral code · Reward credit: NPR 0</p><div id="referralActions">'+djReferralActionsHTML({locked:false,appliedCode:""},true)+'</div>');return;}const s=experienceSession;if(!s)return;modal('Invite a friend','<p id="referralStatus" role="status">Loading your invite…</p><div id="referralActions"></div>');try{s.referral=await experienceCall('ensureReferral');if(experienceSession===s&&$('referralStatus'))drawReferral();}catch(e){if($('referralStatus'))$('referralStatus').textContent=e.message;}}
+function djReferralActionsHTML(r,preview=false){const html='<div class="dj-invite-actions"><button type="button" class="btn btn-primary" id="shareReferral">Share invite link</button><button type="button" class="btn btn-ghost" id="copyInvite">Copy code</button></div>'+(r.locked?'<p>Your invite code is locked after premium activation.</p>':'<label>Friend’s invite code<input id="friendCode" class="input" maxlength="32" value="'+esc(r.appliedCode||'')+'"></label><div class="dj-invite-actions"><button type="button" class="btn btn-ghost" id="pasteInvite">Paste</button><button type="button" class="btn btn-primary" id="saveReferral">Save invite</button></div>');return preview?html.replace(/<button /g,"<button disabled ").replace(/<input /g,"<input disabled "):html;}
+function drawReferral(){const s=experienceSession,r=s?.referral;if(!r||!$('referralStatus'))return;$('referralStatus').textContent='Your code: '+r.code+' · Reward credit: NPR '+(r.balance||0);$('referralActions').innerHTML=djReferralActionsHTML(r);$('copyInvite').onclick=()=>copyText(r.code);$('shareReferral').onclick=async()=>{const url=new URL(location.href);url.searchParams.set('invite',r.code);url.hash='';const text=experienceConfig.referralMessage.replaceAll('{code}',r.code).replaceAll('{amount}',String(rewardAmount(experienceConfig)))+'\n'+url.href;try{if(navigator.share)await navigator.share({title:'Dream Japan invitation',text});else await copyText(text);}catch(e){if(e.name!=='AbortError')await copyText(text);}};if($('pasteInvite'))$('pasteInvite').onclick=async()=>{try{const raw=await navigator.clipboard.readText();let code=raw.trim();try{code=new URL(code).searchParams.get('invite')||code;}catch{}$('friendCode').value=code.toUpperCase();}catch{toast('Touch and hold the code field, then choose Paste.','warn');$('friendCode')?.focus();}};if($('saveReferral'))$('saveReferral').onclick=async()=>{const b=$('saveReferral');b.disabled=true;try{await experienceCall('applyReferral',{code:$('friendCode').value.trim().toUpperCase()});s.referral=null;s.inviteApplied=true;await openInvite();toast('Invite saved','ok');}catch(e){toast(e.message,'err');}finally{if(b.isConnected)b.disabled=false;}};}
 async function applyInviteLink(s){if(state.isAdmin||deploymentReadOnly())return;const code=djSessionStorage.getItem('pendingInvite');if(!code||s.applyingInvite)return;s.applyingInvite=true;try{const r=await experienceCall('ensureReferral');if(experienceSession!==s)return;s.referral=r;if(!r.locked&&!r.appliedCode&&r.code!==code){await experienceCall('applyReferral',{code});s.referral={...r,appliedCode:code};s.inviteApplied=true;toast('Your invitation was saved.','ok');}djSessionStorage.removeItem('pendingInvite');const url=new URL(location.href);url.searchParams.delete('invite');history.replaceState(history.state,'',url.href);}catch(e){if(!/offline|network|unavailable/i.test(e.message||''))djSessionStorage.removeItem('pendingInvite');toast(e.message,'warn');}finally{s.applyingInvite=false;}}
 function noticeEligible(n){return notificationVisible(n,experienceSession,state.profile,state.screen,Date.now());}
 

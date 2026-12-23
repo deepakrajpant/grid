@@ -1,3 +1,21 @@
+Dream Japan v6.7.21 — Student-facing admin preview parity
+Replace index.html, script.js and sw.js. All previous fixes included.
+- Admin now sees the same Student Experiences cards, View more, and
+  Add your experience form (read-only preview). Published reviews come
+  from App Configuration; if missing, bounded public fallback (max 12)
+  cached one hour. No admin/student review write is created.
+- Admin notices use the same card, placement and Invite friend button as
+  students, across all globally broadcast audiences (all/free/premium/etc.).
+  Individual UID-targeted notices never appear. When public config lacks
+  scoped broadcasts, one bounded global query (max 100) with one-hour
+  cache. Audience-specific data is kept in admin-only local cache, never
+  the shared public config. Complete public summary needs no extra query.
+- Invite modal shows the same controls as the student flow in disabled
+  preview; it does not generate a referral account or save a referral.
+  Admin-only Dashboard access and Premium/security protections preserved.
+- 28 local static/mocked suites passed. Actual signed-in staging/mobile
+  preview still required. Rules/indexes unchanged. No live deployment.
+
 Dream Japan v6.7.20 — Admin public notification fallback
 Replace index.html, script.js and sw.js. All previous fixes included.
 - On Admin Home, valid current appConfig/main public notifications are
