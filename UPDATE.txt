@@ -1,3 +1,45 @@
+Dream Japan v6.7.19 — Clean Students list
+Replace index.html, script.js and sw.js. Includes all previous fixes.
+- Removed normal Loaded List / Saved List date and time from Students UI,
+  including Online student filter. Brief loading and error messages remain.
+- Internal timestamps, cache, filter, newest-five query, search, pagination,
+  Premium access and security logic unchanged.
+- 26 local static/mocked suites passed. Test project verification required.
+  No rules/index changes or live deployment.
+
+Dream Japan v6.7.18 — Admin public notification preview (zero extra reads)
+Replace index.html, script.js and sw.js. Includes v6.7.17 config sync.
+- Admin on student-facing pages can preview active public notifications
+  directly from appConfig/main.publicContent.notices already loaded.
+  Home placement and centered notice preview are displayed separately.
+  No additional server read, cache, timer, or student notification query.
+- Dismiss preview changes UI only and never affects student notices.
+  Private or audience-scoped notification sources remain excluded from
+  the public config as before; manage them using existing App & rewards.
+  If no current public summary exists, the preview does not fallback to
+  fetching notices automatically.
+- Settings and admin dashboard do not get intrusive preview popups.
+- 26 local static/mocked suites passed; actual signed-in staging test
+  required. No Firebase Rules/index changes. No live deployment.
+
+Dream Japan v6.7.17 — App configuration visibility synchronization
+Replace index.html, script.js and sw.js. All previous fixes included.
+- Startup uses saved display config if available but confirms against the
+  server. Cached config alone never counts as a fresh server check.
+- App Configuration check interval is one hour, independent of six-hour
+  results/ranking/detail cache. Admin checks only while visible and active;
+  students use their established live configuration listener, with hourly
+  server-check fallback when disconnected rather than duplicate polling.
+- Visible Random, Section Practice, and all test modes reflect the same
+  appConfig/main.testVisibility map. A changed visibility value refreshes
+  the display even if an older client did not increment visibility version.
+  Visibility-only changes do not invalidate question cache. No forced
+  bulk read. Active exam/practice is not interrupted.
+- Admin student-facing notification reads remain suppressed as previously
+  requested. Device binding, Premium and security unchanged.
+- 25 local static/mocked suites passed; signed-in staging verification still
+  required. No Firebase rules/index changes. No live deployment.
+
 Dream Japan v6.7.16 — On-demand Admin Audit History
 Replace index.html, script.js and sw.js. All previous fixes included.
 - Opening Admin Action / Profile (audit) History shows cached first page
