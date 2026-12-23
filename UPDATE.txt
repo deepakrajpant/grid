@@ -1,3 +1,88 @@
+Dream Japan v6.7.16 — On-demand Admin Audit History
+Replace index.html, script.js and sw.js. All previous fixes included.
+- Opening Admin Action / Profile (audit) History shows cached first page
+  only. No Firestore request on cold open. Click Load Latest to request
+  3 documents; older pages explicitly requested. Confirm Refresh Data to
+  get a fresh first page. Existing saved pages remain after audit writes
+  and are marked as saved/stale until refresh. No extra legacy identity
+  profile queries; show stored name/email or Student ID.
+- View Credit and Audit is cache-only on open. Load Latest reads account
+  balance and at most 3 recent audit candidates (existing uid/createdAt
+  index), showing only credit adjustments; Load older records is explicit.
+  No hidden scans; existing audit records are not changed or deleted.
+- Device binding inspected: per premium operation 1 binding document read
+  plus premium probe and existing authoritative access checks; no binding
+  write on same browser. These security checks are unchanged.
+- 24 local static/mocked suites passed; actual signed-in browser/Firebase
+  test still required. Rules and indexes unchanged; no live changes.
+
+Dream Japan v6.7.15 — Simple Cache Control
+Replace index.html, script.js and sw.js. Includes previous fixes.
+- Settings > Read, Write & Cache Control: one Cache time (hours) field
+  (6 hours by default, adjustable 6–24), and separate Version Update.
+- Shared timing for optional config check, progress/Last Attempt,
+  Leaderboard, Admin Student Detail and Action History. Existing separate
+  legacy timing values no longer override the six-hour default on the new
+  client; no automatic migration write. On intentional Save, compatible
+  old timing fields are kept in sync. Saving same value causes no read/write.
+- Questions and versioned content stay cached until missing/version change.
+  Version Update remains separate; actual result saves remain immediate.
+- 24-hour duplicate Study History write delay is fixed behind the scenes.
+  Admin on-demand refresh, Premium, login, payment and security unchanged.
+- 24 local static/mocked suites passed; actual signed-in Firebase/mobile
+  test remains required. Firebase Rules/indexes unchanged. No live changes.
+
+Dream Japan v6.7.14 — Students tab newest five, cache first
+Replace index.html, script.js, sw.js. All previous fixes included.
+- Removed Students list Refresh Data button. Intentional Students opening
+  displays the matching saved first page immediately (if present) and reads
+  at most 5 fresh rows for that filter. Overview filter shortcuts and
+  deliberate filter selection stay scoped; different filters do not mix.
+- No extra list read on normal rerender or committed Premium grant/revoke.
+  Search remains explicit; See All and next pages are on demand. Failed
+  refresh retains the saved list. Online student page size 5; Security
+  panel manual refresh remains unchanged.
+- View Details, security, result and study history remain lazy; no
+  background preload. Existing detail/history manual Refresh controls remain.
+- 23 local static/mocked suites passed; actual signed-in browser/Firebase
+  test still required. No new Firebase Rules/indexes. No live changes.
+
+Dream Japan v6.7.13 — Admin manual detail/history refresh
+Replace index.html, script.js and sw.js, not entire repository.
+- Admin Action History, Student Details, Profile History, Result History
+  and Study History have a separate Refresh Data button.
+- Confirm (OK) to read only the selected view from Firestore. Cancel makes
+  no request. On a successful history refresh reset to the first 3 rows;
+  older rows remain on demand. On failure preserve the previous display.
+- Ordinary opening reuses local in-session cache when present; first access
+  loads only the necessary data; no new background reads.
+- Default cache for ranking, student detail and action history is 360 min.
+  Previously saved explicit Settings intervals are preserved. Set those
+  fields to 360 min if they already have shorter values.
+- Unchanged questions, catalog, notifications, reviews and plans reuse
+  versioned cache. Six-hour config check is not a question re-read.
+- Existing 24-hour duplicate Study History logging delay remains separate
+  from immediate result saves. No change to authentication, payment or rules.
+23 local static/mocked suites passed; real signed-in/mobile Firebase test
+is still needed. Same rules/indexes as v6.7.12 (v6.7.10 rules candidate).
+No live Firebase or GitHub changes made.
+
+Dream Japan v6.7.12 — Home-first login
+Replace three website files. All previous optimizations included.
+- Ordinary website link and fresh login: Admin and Student go to Home.
+- Admin-only Admin Dashboard card is available in Home Quick Access;
+  existing Profile Dashboard shortcut remains. An intentional admin
+  dashboard URL/reload stays in Dashboard; students cannot open it.
+- No automatic student result/catalog/rules configuration reads on Admin
+  Home. Admin can intentionally open a test or refresh their own progress.
+  Existing manual Overview/Requests and all security rules are unchanged.
+- Leaderboard remains hidden by default, settings control unchanged.
+22 local static/mocked tests passed, including both role routing, direct
+admin URL permission behavior and Admin Home query suppression. Real signed-in
+browser/mobile behavior unverified. Deploy to test project first.
+No new Firestore rules/indexes. Use prior v6.7.10 Rules candidate if needed.
+No changes to live Firebase/GitHub.
+
 Dream Japan v6.7.11 — Leaderboard Hide / Show
 Three changed website files; includes all earlier v6.7.10 fixes.
 Admin > Settings > Test visibility · Hide / Show > Leaderboard (Quick Access).
