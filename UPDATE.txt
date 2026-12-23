@@ -1,0 +1,110 @@
+Dream Japan v6.7.11 — Leaderboard Hide / Show
+Three changed website files; includes all earlier v6.7.10 fixes.
+Admin > Settings > Test visibility · Hide / Show > Leaderboard (Quick Access).
+Leaderboard is HIDDEN by default when no explicit saved setting exists.
+Select Show and Save visibility to enable; uncheck and save to hide.
+Uses the same appConfig/main document, testVisibility.leaderboard and
+visibility version only. No extra document, no data deleted. Hidden removes
+the Home card and Profile shortcut for admin preview and students, and
+suppresses ranking view reads including direct route navigation. Ranking
+result updates continue so saved scores are ready when enabled again.
+No new Rules or indexes. Use previously supplied v6.7.10 Rules if needed.
+22 local suites passed; real Firebase/browser staging test still required.
+
+Dream Japan v6.7.10 — Write optimization
+Replace index.html, script.js, sw.js together. This contains all v6.7.9
+and earlier website changes. New v6.7.10 Rules-only ZIP contains the
+v6.7.8 new leaderboard rules plus a narrowly scoped permission allowing
+the existing student's lastSeen and lastLogin timestamps to be written
+together. No earlier rules or indexes have been removed/changed.
+
+- Visible active student heartbeat 30 minutes instead of 15 (about half
+  the successful heartbeat writes during continuous use). Admin manual
+  Online list shows students seen in the preceding 35 minutes.
+- Last Login only on real Firebase authentication time newer than last
+  saved login; reloads and ordinary token refreshments do not write it.
+  Failed optional timestamp writes do not block login or cause logout.
+- If both login and presence are due, one user-document update writes
+  both server timestamps. Older rules may deny that combined request;
+  the existing lastLogin-only route remains as a safe fallback.
+- Study History: same student/material is logged at most once per 24h
+  per browser, with cross-tab lock where supported and memory fallback.
+  Different materials remain separately logged; optional failures do
+  not interrupt a student. Previous 6h setting is normalized to 24h.
+- No changes to actual authentication, token persistence, premium
+  permission, payment, result saving, security event reporting, or
+  12-set leaderboard formula/rank-and-name display.
+
+22 local static/mocked regression suites passed: actual sign-in marker,
+combined write, no reload duplicate, older rule denial fallback, optional
+login-write failure does not throw, account switch guard, 30-minute presence,
+35-minute online status, and 24-hour study history including blocked storage.
+Real Google/email login, mobile and the Rules emulator were not tested.
+Back up live rules, use an isolated test project/emulator: sign in/refresh
+without logout, grant Premium and test security/report/result, verify two
+timestamp fields are the only additional owner permission, try denied
+timestamp updates. Verify actual live Firestore writes after rollout.
+No GitHub deployment or live Firebase change performed.
+
+Earlier v6.7.9 — Student-updated one-document leaderboard; rank and name only
+Website ZIP: index.html, script.js, sw.js. Includes all prior read fixes.
+New v6.7.10 Rules ZIP supersedes v6.7.8 and is REQUIRED for the combined write and new leaderboard for new leaderboard. Back up the actually
+published Firestore rules first; apply additive rules to an isolated test
+project and test both old and new clients before updating production.
+No new indexes, no old data deletion, no bulk migration.
+
+NEW LEADERBOARD:
+- New rankingSnapshots/liveV1 starts empty. No scan of historic leaderboard
+  data and no direct Top 10 fallback. It receives an entry only through the
+  new client after a successful result/rank sync, including pending retries.
+  The score uses that student's latest results for the twelve original
+  official sets (Oct–Nov and Dec–Jan), derived from the two existing
+  validated personal group summaries, including prior latest attempts. Old
+  students do not appear automatically; each joins after next saved result.
+- Score = sum of latest percentages of the 12 original sets / 12.
+  Unattempted sets count as zero. 12 sets at 95% = 95%, 1 set at
+  98% = 8.17%. AI, Random and additional sets do not count.
+  Retakes replace latest result, not add another set. Tie: higher average,
+  then smaller total time, then stable random alias. Only rank and name are
+  displayed; no score, percentage or "sets completed" label.
+- No extra ranking collection per student. First successful publication
+  assigns a random immutable alias in their EXISTING private users profile
+  and writes the public entry in the same batch. Subsequent publications
+  merge only their own alias field into the one public document, without
+  downloading another student's rows. No new alias/claim collection.
+- Under new Rules only authenticated active non-admin student may modify
+  its own verified row. It must match their existing two official group ranks.
+  Old result and group ranking source writes are preserved independently;
+  an unsuccessful shared publication stays pending and never rolls back the
+  student's result. No raw uid/email/device/admin fields in public rows.
+  Existing browser-based score validation is not trusted-server exam grading.
+- Student viewing ranking reads ONE document per cache renewal (configured
+  minimum 1 hour); no manual Refresh button. Their next view after own
+  successful publication can read the new board once. Other student's cache
+  refreshes at existing configured interval. No admin publisher or old
+  ten-document fallback. Empty/unavailable shows empty/saved state.
+- One-document cap is 1000 aliases, conservative for Firestore's 1 MiB limit.
+  Shared document may become a contention point at high concurrent writes;
+  monitor growth/usage and revisit if nearing cap. Rule-dependent reads and
+  ordinary result writes still occur and are not represented by display reads.
+
+Fresh old-rules backup and safe test:
+1. Existing Free/Premium/Admin login, previous results, test visibility,
+   Security sync and Premium permissions must still work.
+2. New board empty; first completion of student A then B creates only one
+   ranking document. Verify both entries and no public UID/email; each
+   user's private profile may acquire leaderboardAlias once.
+3. Retake same set: percentage score recomputes without duplicate count. Verify 12x95
+   ranks above 1x98 (95% vs 8.17%). Check student A cannot edit B's key or arbitrary score,
+   cannot set an already-existing alias, cannot delete all entries; blocked
+   student cannot publish; unsigned users cannot read.
+4. Test concurrent result submissions, offline retry, old client and test
+   browser reload, then measure actual Firebase usage.
+Previous release had 21 local static/mocked test suites passed; JavaScript/ZIP integrity passed.
+Firestore Rules emulator and signed-in production/mobile verification were
+not available; do not publish to production until tested.
+
+Official references:
+https://firebase.google.com/docs/firestore/security/rules-fields
+https://firebase.google.com/docs/firestore/manage-data/transactions
+https://firebase.google.com/docs/firestore/quotas
