@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dream Japan | Private Backup</title>
+<style>body{font:16px system-ui;background:#f3f5fa;color:#172554;margin:18px}main{max-width:740px;margin:auto;background:white;border-radius:18px;padding:24px}h1{color:#173d53}label{display:block;font-weight:650;margin:14px 0 6px}input,button{box-sizing:border-box;border:1px solid #b7c4d5;border-radius:8px;padding:12px;font:inherit;width:100%}button{background:#173d53;color:white;margin:8px 0;cursor:pointer}button:disabled{opacity:.5}.warning{background:#fff3cd;padding:12px;border-radius:6px}pre{white-space:pre-wrap;background:#eef2f7;padding:12px;max-height:300px;overflow:auto}p{line-height:1.5}fieldset{margin:14px 0;border:1px solid #cbd5e1;border-radius:10px;padding:12px}fieldset label{font-weight:500;display:flex;align-items:center;gap:9px;margin:7px 0}fieldset input[type=checkbox],fieldset input[type=radio]{width:18px;height:18px;flex:none}details{margin:8px 0}#custom{margin-top:8px}small{display:block;color:#475569}</style>
+<main><h1>Dream Japan • Private Firestore Backup</h1><p class="warning"><b>Read-only backup:</b> Set your stop date and time in Nepal time (UTC+05:45). New requests stop 35 seconds before your selected time; in-flight requests are cancelled 15 seconds before. No automatic restart. Check laptop clock. A complete or partial ZIP is created locally from saved pages.</p>
+<p>Sign in with the existing Dream Japan admin Google account. This tool follows the existing Firestore Security Rules. It does not alter data or rules, does not ask for a token, and does not read anything until you click Start.</p><p class="warning">Google login requires a Firebase-authorized HTTP(S) origin. Open this HTML on your already authorized website or localhost (if authorized). Direct file:// login is not supported.</p>
+<label>Project ID (fixed)</label><input value="dream-japan-9cad8" readonly>
+<button id="google" disabled>Continue with Google</button><p id="identity">Preparing Google login…</p>
+<label for="deadline">Stop date and time (Nepal time, UTC+05:45)</label><input id="deadline" type="datetime-local" step="1" required>
+<label>Maximum documents to fetch (check remaining quota first)</label><input id="cap" type="number" min="1" max="50000" value="1000"><label>Maximum Firestore requests (empty/missing documents may also cost reads; not an exact billed-read cap)</label><input id="requestCap" type="number" min="1" max="50000" value="1000">
+<fieldset id="scope"><legend><b>Choose data to download</b></legend>
+<label><input type="radio" name="mode" id="allMode" checked> All known rule-readable data (including known nested records)</label>
+<label><input type="radio" name="mode" id="selectedMode"> Selected data only</label>
+<div id="selection" hidden>
+<small>Select individual collections. Users includes known nested student data. Choose Users profiles only, or User results/reviews separately. Some records can be read only by exact document ID under the current rules.</small>
+<div id="choices"></div>
+<label for="custom">Other exact collection or document paths, comma separated (optional)</label><input id="custom" placeholder="e.g. users/UID/resultReviews, anotherCollection">
+</div></fieldset>
+<button id="folder">1. Choose private backup folder</button><button id="start" disabled>2. Start read-only backup</button><button id="stop" disabled>Stop now</button><p id="state">Choose a private folder. A timestamped backup folder and matching ZIP will be created.</p><pre id="log">Waiting. No Firebase reads yet.</pre>
+<p>All mode follows known collection paths in the supplied Dream Japan Rules, not privileged server discovery. Server-only or denied paths are excluded/reported. Result reviews are fetched for twelve official set IDs; other known exact document paths can be selected manually. One collection at a time, each successful page saved immediately as original Firestore JSON. The final ZIP contains the manifest and all successfully saved pages, including partial results if stopped. If stopped, the manifest will show partial/not complete. It is not a single point-in-time snapshot. Authentication passwords, Storage files and Rules are separate. Do not upload backup outputs or credentials to GitHub. Keep the ZIP private. No access token is shown or stored. The actual deployed rules and Google login determine what is accessible.</p></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getAuth, GoogleAuthProvider, signInWithPopup, signOut, setPersistence, inMemoryPersistence} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+'use strict';
+const CONFIG={
+  apiKey: "AIzaSyD_JxMqTdYiW2DF8lgAlojh1quO32M0CuI",
+  authDomain: "dream-japan-9cad8.firebaseapp.com",
+  projectId: "dream-japan-9cad8",
+  storageBucket: "dream-japan-9cad8.firebasestorage.app",
+  messagingSenderId: "587561440248",
+  appId: "1:587561440248:web:5a97ae4d2366e3b5583c0d",
+  measurementId: "G-V3M5626QM5"
+}, ADMIN_EMAIL="deepakrajpant978@gmail.com";
+const app=initializeApp(CONFIG,'privateBackup'),auth=getAuth(app);
+const PROJECT='dream-japan-9cad8', BASE='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents';
+let DEADLINE=0,LAST_START=0,ABORT_AT=0,deadlineLabel='',deadlineWatch=null;
+// ZIP STORE format: no external dependencies and no cloud upload.
+const crcTable=Uint32Array.from({length:256},(_,n)=>{let c=n;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+const enc=new TextEncoder();
+function bytes(n,fn){const b=new Uint8Array(n);fn(new DataView(b.buffer));return b;}
+const u16=(v,o,x)=>v.setUint16(o,x,true),u32=(v,o,x)=>v.setUint32(o,x,true);
+async function* walk(dir,prefix=''){for await(const [name,h] of dir.entries()){if(h.kind==='directory')yield*walk(h,prefix+name+'/');else if(h.kind==='file')yield {name:prefix+name,file:await h.getFile()};}}
+async function createZip(source,destination,filename){
+ const out=await destination.getFileHandle(filename,{create:true}), writer=await out.createWritable(), entries=[];let pos=0;const max=0xffffffff;
+ const write=async b=>{await writer.write(b);pos+=b.byteLength;};
+ try{
+  for await(const entry of walk(source)){
+   if(entries.length>=65535)throw Error('ZIP entry limit exceeded.');
+   const name=enc.encode(entry.name),data=new Uint8Array(await entry.file.arrayBuffer()),size=data.byteLength,crc=crc32(data),offset=pos;
+   if(name.length>65535||size>max||pos+30+name.length+size>max)throw Error('ZIP exceeds 4 GiB; use saved folder instead.');
+   await write(bytes(30,v=>{u32(v,0,0x04034b50);u16(v,4,20);u16(v,6,0x800);u16(v,12,33);u32(v,14,crc);u32(v,18,size);u32(v,22,size);u16(v,26,name.length);}));
+   await write(name);await write(data);entries.push({name,size,crc,offset});
+  }
+  const central=pos;
+  for(const e of entries){await write(bytes(46,v=>{u32(v,0,0x02014b50);u16(v,4,20);u16(v,6,20);u16(v,8,0x800);u16(v,14,33);u32(v,16,e.crc);u32(v,20,e.size);u32(v,24,e.size);u16(v,28,e.name.length);u32(v,42,e.offset);}));await write(e.name);}
+  const length=pos-central;if(pos+22>max)throw Error('ZIP exceeds 4 GiB.');
+  await write(bytes(22,v=>{u32(v,0,0x06054b50);u16(v,8,entries.length);u16(v,10,entries.length);u32(v,12,length);u32(v,16,central);}));
+  await writer.close();
+ }catch(e){try{await writer.abort();}catch{}throw e;}
+}
+
+const exclude=new Set(['serverAttempts','accessProbes','premiumProbes']);
+const priority=['users','accessRequests','deviceBindings','referralAccounts','referralCodes','referralRewards','securityActivity','leaderboard','leaderboardDecJan','leaderboardCombined','leaderboardAdditional','rankingSnapshots','studentFeedback','appNotifications','plans','','adminAuditLogs','appConfig','jftoctnovset','jftdecjanset','questionPacks','officialExtraBanks','pastQuestionBanks','questionReports','extraQuestionReports','contentSummaries','publicReviews','aiMockTests','serverAttempts','securitySettings','setIdentities','setNumbers'];
+const $=id=>document.getElementById(id);let folder=null,stopped=false,running=false,controller=null,total=0,budget=0,manifest=null,run=null,requests=0,maxRequests=0,authUser=null;
+const uidCache=new Map(),USER_LISTS=['results','latestResults','extraResults','latestExtraOfficialResults','materialHistory','notificationReads','securityActions'];
+async function initAuth(){if(location.protocol==='file:'){$('identity').textContent='Open via an already Firebase-authorized HTTPS address or localhost; Google blocks file:// sign-in.';return;}try{await setPersistence(auth,inMemoryPersistence);$('google').disabled=false;$('identity').textContent='Select your existing admin Gmail.';}catch(e){$('identity').textContent='Google sign-in preparation failed: '+(e.code||'unknown error');}}
+$('google').onclick=async()=>{try{if(running)return;$('google').disabled=true;const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account',login_hint:ADMIN_EMAIL});const result=await signInWithPopup(auth,provider);const u=result.user;if(u.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase()||!u.emailVerified){await signOut(auth);throw Error('Only the verified Dream Japan admin Gmail is allowed.');}authUser=u;$('identity').textContent='Signed in: '+u.email;$('start').disabled=!folder;}catch(e){$('identity').textContent=e.code||e.message;}finally{$('google').disabled=false;}};
+initAuth();
+let utcBase=Date.now(),monoBase=performance.now();const now=()=>Math.max(Date.now(),utcBase+performance.now()-monoBase);
+const log=s=>{$('log').textContent+='\n'+s;$('log').scrollTop=$('log').scrollHeight;$('state').textContent=s;};
+function configureDeadline(){const value=$('deadline').value;if(!value)throw Error('Select a stop date and time in Nepal time.');deadlineLabel=value+(value.length===16?':00':'')+'+05:45';DEADLINE=Date.parse(deadlineLabel);LAST_START=DEADLINE-35000;ABORT_AT=DEADLINE-15000;if(!Number.isFinite(DEADLINE)||now()>=LAST_START)throw Error('Choose a future stop time, at least 36 seconds from now.');}
+const groups=[
+['Students and results',['users','usersProfilesOnly','userResultsOnly','userReviewsOnly']],
+['Access, premium and referral',['accessRequests','deviceBindings','referralAccounts','referralCodes','referralRewards','plans','']],
+['Questions and study content',['jftoctnovset','jftdecjanset','questionPacks','officialExtraBanks','pastQuestionBanks','aiMockTests','questionReports','extraQuestionReports','contentSummaries','setIdentities','setNumbers']],
+['Leaderboard and reviews',['leaderboard','leaderboardDecJan','leaderboardCombined','leaderboardAdditional','rankingSnapshots','studentFeedback','publicReviews']],
+['Configuration, notices and security',['appConfig','appNotifications','securityActivity','securitySettings','adminAuditLogs']]];
+function renderChoices(){for(const [name,ids] of groups){const d=document.createElement('details');d.open=true;const heading=document.createElement('summary');heading.textContent=name;d.append(heading);for(const id of ids.filter(x=>x&&!exclude.has(x))){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=id;check.className='collectionChoice';label.append(check,document.createTextNode(id==='users'?'Users + all nested data (results/history)':id==='usersProfilesOnly'?'Users profiles only (no nested data)':id==='userResultsOnly'?'User result records (known users)':id==='userReviewsOnly'?'User result reviews (12 official sets, one-by-one)':id));d.append(label);} $('choices').append(d);}}
+function syncSelection(){$('selection').hidden=!$('selectedMode').checked;}
+$('allMode').onchange=syncSelection;$('selectedMode').onchange=syncSelection;renderChoices();syncSelection();
+function selectedTargets(){if($('allMode').checked)return null;const chosen=Array.from(document.querySelectorAll('.collectionChoice:checked'),x=>x.value);for(const p of $('custom').value.split(',').map(x=>x.trim()).filter(Boolean)){if(p.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')||/[\u0000-\u001f]/.test(x)))throw Error('Invalid collection path: '+p);chosen.push(p);}const unique=[...new Set(chosen)];if(!unique.length)throw Error('Choose at least one collection.');return unique.filter(x=>!(['usersProfilesOnly','userResultsOnly','userReviewsOnly'].includes(x)&&unique.includes('users'))&&!unique.some(parent=>parent!==x&&parent!=='usersProfilesOnly'&&x.startsWith(parent+'/')));}
+function ensure(){if(stopped)throw Error('Stopped manually');if(now()>=LAST_START)throw Error('Deadline safety margin reached. No further requests.');}
+async function save(dir,name,data){const f=await dir.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(JSON.stringify(data,null,2));await w.close();}
+async function request(url,opts={}){
+ ensure();if(requests>=maxRequests)throw Error('Selected request limit reached.');if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Admin sign-in required.');const idToken=await authUser.getIdToken();ensure();controller=new AbortController();const a=controller;const time=Math.min(18000,ABORT_AT-now());if(time<=0)throw Error('Deadline reached');
+ const timer=setTimeout(()=>a.abort(),time);
+ try{ensure();requests++;const r=await fetch(url,{...opts,headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},cache:'no-store',signal:a.signal});
+  if(!r.ok){let code=r.status;const err=Error('Google API returned '+code+'.');err.status=code;throw err;}
+  const payload=await r.json();return payload;
+ }finally{clearTimeout(timer);if(controller===a)controller=null;}
+}
+async function makeFolder(path){let dir=run;for(const part of path.split('/'))dir=await dir.getDirectoryHandle(part,{create:true});return dir;}
+async function report(path,status,docs,pages,error){manifest.collections[path]={status,documents:docs,pages,...(error?{error}:{} )};manifest.documents=total;manifest.requests=requests;await save(run,'manifest.json',manifest);}
+async function exportList(path,collectIds=false){
+ const dir=await makeFolder(path);let page=0,next='',count=0,ids=[];
+ await report(path,'partial',0,0);
+ try{do{ensure();if(total>=budget)throw Error('Selected document limit reached.');
+  const u=new URL(BASE+'/'+path.split('/').map(encodeURIComponent).join('/'));u.searchParams.set('pageSize',String(Math.min(200,budget-total)));if(next)u.searchParams.set('pageToken',next);
+  const response=await request(u.href);const docs=response.documents||[];
+  if(!Array.isArray(docs)||!docs.every(d=>typeof d.name==='string'&&d.name.startsWith('projects/'+PROJECT+'/databases/(default)/documents/'+path+'/')))throw Error('Unexpected Firestore response');
+  page++;await save(dir,'page-'+String(page).padStart(5,'0')+'.json',{collection:path,documents:docs});
+  if(collectIds)ids.push(...docs.map(d=>d.name.split('/').pop()));
+  total+=docs.length;count+=docs.length;next=response.nextPageToken||'';await report(path,next?'partial':'complete',count,page);log(path+' | '+count+' saved | '+total+' total | '+requests+' requests');
+ }while(next);}catch(e){if(e.status===403){await report(path,'denied',count,page,e.message);manifest.hasDenied=true;return ids;}throw e;}return ids;
+}
+async function exportDoc(path){
+ ensure();if(total>=budget)throw Error('Selected document limit reached.');
+ const dir=await makeFolder(path.split('/').slice(0,-1).join('/'));const name=path.split('/').pop();
+ try{const d=await request(BASE+'/'+path.split('/').map(encodeURIComponent).join('/'));if(d.name!=='projects/'+PROJECT+'/databases/(default)/documents/'+path)throw Error('Unexpected document response');await save(dir,'doc-'+name+'.json',d);total++;await report(path,'complete',1,1);}
+ catch(e){if(e.status===404){await report(path,'not-found',0,0);return;}if(e.status===403){await report(path,'denied',0,0,e.message);manifest.hasDenied=true;return;}throw e;}
+}
+async function users(){if(!uidCache.has('users'))uidCache.set('users',await exportList('users',true));return uidCache.get('users');}
+async function userNested(mode){for(const uid of await users()){if(mode==='all'||mode==='results')for(const group of (mode==='all'?USER_LISTS:USER_LISTS.slice(0,4)))await exportList('users/'+uid+'/'+group);
+ if(mode==='all')await exportDoc('users/'+uid+'/agreements/current');
+ if(mode==='all'||mode==='reviews')for(let i=1;i<=12;i++)await exportDoc('users/'+uid+'/resultReviews/set_'+i);
+}}
+async function exportCollection(id){
+ if(id==='users'){await userNested('all');return;}
+ if(id==='usersProfilesOnly'){await users();return;}
+ if(id==='userResultsOnly'){await userNested('results');return;}
+ if(id==='userReviewsOnly'){await userNested('reviews');return;}
+ if(exclude.has(id))return;
+ if(id==='rankingSnapshots'){await exportDoc('rankingSnapshots/top20');await exportDoc('rankingSnapshots/liveV1');return;}
+ if(id==='securitySettings'){await exportDoc('securitySettings/policy');return;}
+ if(id==='securityActivity'){const ids=await exportList(id,true);for(const uid of ids){await exportList(id+'/'+uid+'/events');await exportDoc(id+'/'+uid+'/policyProof/current');}return;}
+ if(id.split('/').length%2===0)await exportDoc(id);else await exportList(id);
+}
+$('folder').onclick=async()=>{if(!window.showDirectoryPicker){log('Open this local HTML in desktop Chrome or Edge. Folder picker is required.');return}try{folder=await window.showDirectoryPicker({mode:'readwrite'});$('start').disabled=!authUser;log('Private folder selected.');}catch(e){log('Select a folder to continue.');}};
+$('stop').onclick=()=>{stopped=true;if(controller)controller.abort();log('Stopping. No further reads.');};
+$('start').onclick=async()=>{
+ if(running)return;let targets;try{configureDeadline();ensure();targets=selectedTargets()}catch(e){log(e.message);return}
+ budget=Number($('cap').value);maxRequests=Number($('requestCap').value);if(!folder||!authUser||!Number.isInteger(budget)||budget<1||budget>50000||!Number.isInteger(maxRequests)||maxRequests<1||maxRequests>50000){log('Sign in, choose folder, and enter valid limits.');return}
+ if(!confirm('Read-only backup may consume remaining Firestore quota. '+(targets===null?'All collections':targets.join(', '))+' — start now?'))return;
+ running=true;$('start').disabled=true;$('folder').disabled=true;$('deadline').disabled=true;$('cap').disabled=true;$('scope').disabled=true;$('stop').disabled=false;$('google').disabled=true;$('requestCap').disabled=true;deadlineWatch=setInterval(()=>{if(now()>=ABORT_AT){if(controller)controller.abort();clearInterval(deadlineWatch);}},250);
+ try{
+  // Explicit timestamp (Nepal offset) plus monotonic clock; no delayed retries.
+  ensure();run=await folder.getDirectoryHandle('Dream-Japan-Backup-'+new Date().toISOString().replace(/[:.]/g,'-'),{create:true});
+  manifest={projectId:PROJECT,startedAt:new Date().toISOString(),cutoff:deadlineLabel,status:'partial',documents:0,scope:targets===null?'all':'selected',selected:targets,collections:{},knownRulesScope:true,excluded:[...exclude],requests:0,hasDenied:false};await save(run,'manifest.json',manifest);
+  const order=targets===null?[...new Set(priority)].filter(x=>x&&!exclude.has(x)):targets;
+  for(const id of order)await exportCollection(id);
+  manifest.status=manifest.hasDenied?'partial-permission':'complete-known-scope';log('Finished known scope: '+total+' documents, '+requests+' requests.');
+ }catch(e){log('STOPPED: '+(e.name==='AbortError'?'request cancelled by deadline or stop button':e.message)+' | '+total+' documents saved.');if(manifest){manifest.status='partial';manifest.stopReason=e.name==='AbortError'?'cancelled':e.message;}}
+ finally{clearInterval(deadlineWatch);$('stop').disabled=true;try{await signOut(auth);}catch{}authUser=null;if(manifest&&run){manifest.finishedAt=new Date().toISOString();try{await save(run,'manifest.json',manifest)}catch{log('Could not update manifest; previous pages remain saved.')}try{log('Creating ZIP locally. No Firebase reads.');await createZip(run,folder,run.name+'.zip');log('ZIP saved: '+run.name+'.zip | '+manifest.status+' | '+total+' documents.');}catch(e){log('ZIP could not be completed: '+e.message+'. Saved JSON pages remain in the backup folder.');}}log('Finished. No automatic retries or restart.');}
+};
+if(now()>=LAST_START){$('folder').disabled=true;log('Expired today. No Firebase reads permitted.');}
+setTimeout(()=>{stopped=true;if(controller)controller.abort();$('folder').disabled=true;$('start').disabled=true;},Math.max(0,ABORT_AT-now()));
+</script></html>
