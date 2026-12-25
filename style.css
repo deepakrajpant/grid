@@ -1439,3 +1439,8 @@ body:has(#installBanner) .dj-free-whatsapp{bottom:calc(216px + env(safe-area-ins
 .q-card .opt.sel{background:#eeeaff;border-color:#6844cb;box-shadow:inset 0 0 0 1px #6844cb}
 .q-card .opt.sel .opt-ltr{background:#6844cb;color:#fff}
 .q-card .opt.sel .opt-tx{color:#5140ad}
+
+/* Font refinement: main exam text +1px, ruby scales +0.56px. */
+.q-card .q-text{font-size:19px}
+.q-card .passage,.q-card .opt-tx{font-size:15.5px}
+@media(max-width:560px){.q-card .q-text{font-size:17px}}
