@@ -1,161 +1,50 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dream Japan | Admin Backup</title>
-<style>
-*{box-sizing:border-box} [hidden]{display:none!important}
-body{font:16px system-ui,sans-serif;background:linear-gradient(130deg,#f6f2ff,#edf7ff);color:#172554;margin:0;padding:24px;min-height:100vh}
-main{max-width:760px;margin:auto;background:#fff;border:1px solid #e5e3f8;border-radius:22px;padding:24px;box-shadow:0 12px 40px #283b7715}
-h1,h2{color:#392b7a;margin-top:0} #loginPanel{text-align:center;padding:18px 8px} .eyebrow{font-weight:700;color:#6b52c6;letter-spacing:1px;font-size:12px}
-button,input{border-radius:10px;font:inherit;padding:12px}input:not([type=checkbox]):not([type=radio]){border:1px solid #bbc3d5;width:100%}
-button{border:0;background:#6249d2;color:white;font-weight:700;cursor:pointer;margin:7px 0;padding:13px 18px;width:100%}
-button.secondary{background:#eae8fb;color:#392b7a}button.danger{background:#b91c1c}button:disabled{opacity:.47;cursor:not-allowed}
-label{display:block;font-weight:600;margin:12px 0 5px}fieldset{border:1px solid #dcdff0;border-radius:12px;padding:16px;margin:12px 0}
-fieldset label{display:flex;align-items:center;gap:8px;font-weight:500;margin:7px 0}fieldset input[type=checkbox],fieldset input[type=radio]{width:18px;height:18px;flex:none}
-details{margin:10px 0}small,p{line-height:1.45}small{display:block;color:#475569}.warning{background:#fff5d8;border-radius:8px;padding:12px}
-#identity{color:#475569;font-size:14px;word-break:break-word}.signed{background:#eef9f3;color:#17653b;border-radius:8px;padding:10px}
-pre{white-space:pre-wrap;word-break:break-word;background:#eef2f7;padding:12px;max-height:260px;overflow:auto;border-radius:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){body{padding:10px}.grid{grid-template-columns:1fr}main{padding:18px}}
-</style>
-<main>
-<section id="loginPanel"><div class="eyebrow">DREAM JAPAN</div><h1>Admin Backup</h1><p>Sign in with your verified Dream Japan admin Gmail.</p>
-<button id="google" disabled>Continue with Google</button><p id="identity" role="status">Preparing Google login…</p></section>
-<section id="backupPanel" hidden><div class="eyebrow">DREAM JAPAN · ADMIN</div><h1>Download Firestore Backup</h1><p id="signedEmail" class="signed"></p><p>Choose what to download. The backup is read-only and will save as a ZIP in your private folder.</p>
-<div class="grid"><div><label for="cap">Document limit</label><input id="cap" type="number" min="1" max="50000" value="1000"></div><div><label for="requestCap">Request limit</label><input id="requestCap" type="number" min="1" max="50000" value="1000"></div></div><small>Set limits based on remaining quota. Requests and documents are not an exact billed-read cap.</small>
-<fieldset id="scope"><legend><b>Choose data to download</b></legend>
-<label><input type="radio" name="mode" id="allMode" checked> All known rule-readable data (including known nested records)</label>
-<label><input type="radio" name="mode" id="selectedMode"> Selected data only</label>
-<div id="selection" hidden>
-<small>Select individual collections. Users includes known nested student data. Choose Users profiles only, or User results/reviews separately. Some records can be read only by exact document ID under the current rules.</small>
-<div id="choices"></div>
-<label for="custom">Other exact collection or document paths, comma separated (optional)</label><input id="custom" placeholder="e.g. users/UID/resultReviews, anotherCollection">
-</div></fieldset>
-<button id="start" disabled>Start Backup &amp; Download ZIP</button><button id="folder" class="secondary">Choose destination folder (optional)</button><button id="stop" class="danger" disabled>Stop Backup</button><p id="state" role="status">Ready. No Firebase reads yet.</p><pre id="log">Waiting. No Firebase reads yet.</pre><button id="downloadZip" class="secondary" hidden>Download ZIP again</button><button id="newBackup" class="secondary" hidden>New Backup</button><button id="logout" class="secondary">Sign out</button>
-<small>Known rule-readable Firestore data only. The actual deployed rules decide access. Get-only official result reviews cover 12 known set IDs. Any denied scope is reported in the manifest. Authentication and Storage are separate. Keep the ZIP private.</small></section></main>
-<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {getAuth, GoogleAuthProvider, signInWithPopup, signOut, setPersistence, inMemoryPersistence} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-'use strict';
-const CONFIG={
-  apiKey: "AIzaSyD_JxMqTdYiW2DF8lgAlojh1quO32M0CuI",
-  authDomain: "dream-japan-9cad8.firebaseapp.com",
-  projectId: "dream-japan-9cad8",
-  storageBucket: "dream-japan-9cad8.firebasestorage.app",
-  messagingSenderId: "587561440248",
-  appId: "1:587561440248:web:5a97ae4d2366e3b5583c0d",
-  measurementId: "G-V3M5626QM5"
-}, ADMIN_EMAIL="deepakrajpant978@gmail.com";
-const app=initializeApp(CONFIG,'privateBackup'),auth=getAuth(app);
-const PROJECT='dream-japan-9cad8', BASE='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents';
-
-// ZIP STORE format: no external dependencies and no cloud upload.
-const crcTable=Uint32Array.from({length:256},(_,n)=>{let c=n;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
-function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
-const enc=new TextEncoder();
-function bytes(n,fn){const b=new Uint8Array(n);fn(new DataView(b.buffer));return b;}
-const u16=(v,o,x)=>v.setUint16(o,x,true),u32=(v,o,x)=>v.setUint32(o,x,true);
-async function* walk(dir,prefix=''){for await(const [name,h] of dir.entries()){if(h.kind==='directory')yield*walk(h,prefix+name+'/');else if(h.kind==='file')yield {name:prefix+name,file:await h.getFile()};}}
-async function createZip(source,destination,filename){
- const out=await destination.getFileHandle(filename,{create:true}), writer=await out.createWritable(), entries=[];let pos=0;const max=0xffffffff;
- const write=async b=>{await writer.write(b);pos+=b.byteLength;};
- try{
-  for await(const entry of walk(source)){
-   if(entries.length>=65535)throw Error('ZIP entry limit exceeded.');
-   const name=enc.encode(entry.name),data=new Uint8Array(await entry.file.arrayBuffer()),size=data.byteLength,crc=crc32(data),offset=pos;
-   if(name.length>65535||size>max||pos+30+name.length+size>max)throw Error('ZIP exceeds 4 GiB; use saved folder instead.');
-   await write(bytes(30,v=>{u32(v,0,0x04034b50);u16(v,4,20);u16(v,6,0x800);u16(v,12,33);u32(v,14,crc);u32(v,18,size);u32(v,22,size);u16(v,26,name.length);}));
-   await write(name);await write(data);entries.push({name,size,crc,offset});
-  }
-  const central=pos;
-  for(const e of entries){await write(bytes(46,v=>{u32(v,0,0x02014b50);u16(v,4,20);u16(v,6,20);u16(v,8,0x800);u16(v,14,33);u32(v,16,e.crc);u32(v,20,e.size);u32(v,24,e.size);u16(v,28,e.name.length);u32(v,42,e.offset);}));await write(e.name);}
-  const length=pos-central;if(pos+22>max)throw Error('ZIP exceeds 4 GiB.');
-  await write(bytes(22,v=>{u32(v,0,0x06054b50);u16(v,8,entries.length);u16(v,10,entries.length);u32(v,12,length);u32(v,16,central);}));
-  await writer.close();
- }catch(e){try{await writer.abort();}catch{}throw e;}
-}
-
-const exclude=new Set(['serverAttempts','accessProbes','premiumProbes']);
-const priority=['users','accessRequests','deviceBindings','referralAccounts','referralCodes','referralRewards','securityActivity','leaderboard','leaderboardDecJan','leaderboardCombined','leaderboardAdditional','rankingSnapshots','studentFeedback','appNotifications','plans','adminAuditLogs','appConfig','jftoctnovset','jftdecjanset','questionPacks','officialExtraBanks','pastQuestionBanks','questionReports','extraQuestionReports','contentSummaries','publicReviews','aiMockTests','serverAttempts','securitySettings','setIdentities','setNumbers'];
-const $=id=>document.getElementById(id);let folder=null,stopped=false,running=false,controller=null,total=0,budget=0,manifest=null,run=null,requests=0,maxRequests=0,authUser=null;
-const uidCache=new Map(),USER_LISTS=['results','latestResults','extraResults','latestExtraOfficialResults','materialHistory','notificationReads','securityActions'];
-async function initAuth(){if(location.protocol==='file:'){$('identity').textContent='Open via an already Firebase-authorized HTTPS address or localhost; Google blocks file:// sign-in.';return;}try{await setPersistence(auth,inMemoryPersistence);$('google').disabled=false;$('identity').textContent='Select your existing admin Gmail.';}catch(e){$('identity').textContent='Google sign-in preparation failed: '+(e.code||'unknown error');}}
-$('google').onclick=async()=>{try{if(running)return;$('google').disabled=true;const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account',login_hint:ADMIN_EMAIL});const result=await signInWithPopup(auth,provider);const u=result.user;if(u.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase()||!u.emailVerified){await signOut(auth);throw Error('Only the verified Dream Japan admin Gmail is allowed.');}authUser=u;$('signedEmail').textContent='Verified admin: '+u.email;$('loginPanel').hidden=true;$('backupPanel').hidden=false;$('start').disabled=false;}catch(e){$('identity').textContent=e.code||e.message;}finally{$('google').disabled=false;}};
-initAuth();
-
-const log=s=>{$('log').textContent+='\n'+s;$('log').scrollTop=$('log').scrollHeight;$('state').textContent=s;};
-const groups=[
-['Students and results',['users','usersProfilesOnly','userResultsOnly','userReviewsOnly']],
-['Access, premium and referral',['accessRequests','deviceBindings','referralAccounts','referralCodes','referralRewards','plans','']],
-['Questions and study content',['jftoctnovset','jftdecjanset','questionPacks','officialExtraBanks','pastQuestionBanks','aiMockTests','questionReports','extraQuestionReports','contentSummaries','setIdentities','setNumbers']],
-['Leaderboard and reviews',['leaderboard','leaderboardDecJan','leaderboardCombined','leaderboardAdditional','rankingSnapshots','studentFeedback','publicReviews']],
-['Configuration, notices and security',['appConfig','appNotifications','securityActivity','securitySettings','adminAuditLogs']]];
-function renderChoices(){for(const [name,ids] of groups){const d=document.createElement('details');d.open=true;const heading=document.createElement('summary');heading.textContent=name;d.append(heading);for(const id of ids.filter(x=>x&&!exclude.has(x))){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=id;check.className='collectionChoice';label.append(check,document.createTextNode(id==='users'?'Users + all nested data (results/history)':id==='usersProfilesOnly'?'Users profiles only (no nested data)':id==='userResultsOnly'?'User result records (known users)':id==='userReviewsOnly'?'User result reviews (12 official sets, one-by-one)':id));d.append(label);} $('choices').append(d);}}
-function syncSelection(){$('selection').hidden=!$('selectedMode').checked;}
-$('allMode').onchange=syncSelection;$('selectedMode').onchange=syncSelection;renderChoices();syncSelection();
-function selectedTargets(){if($('allMode').checked)return null;const chosen=Array.from(document.querySelectorAll('.collectionChoice:checked'),x=>x.value);for(const p of $('custom').value.split(',').map(x=>x.trim()).filter(Boolean)){if(p.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')||/[\u0000-\u001f]/.test(x)))throw Error('Invalid collection path: '+p);chosen.push(p);}const unique=[...new Set(chosen)];if(!unique.length)throw Error('Choose at least one collection.');return unique.filter(x=>!(['usersProfilesOnly','userResultsOnly','userReviewsOnly'].includes(x)&&unique.includes('users'))&&!unique.some(parent=>parent!==x&&parent!=='usersProfilesOnly'&&x.startsWith(parent+'/')));}
-function ensure(){if(stopped)throw Error('Stopped manually');}
-async function save(dir,name,data){const f=await dir.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(JSON.stringify(data,null,2));await w.close();}
-async function request(url,opts={}){
- ensure();if(requests>=maxRequests)throw Error('Selected request limit reached.');if(!authUser||auth.currentUser?.uid!==authUser.uid)throw Error('Admin sign-in required.');const idToken=await authUser.getIdToken();ensure();controller=new AbortController();const a=controller;const time=18000;
- const timer=setTimeout(()=>a.abort(),time);
- try{ensure();requests++;const r=await fetch(url,{...opts,headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},cache:'no-store',signal:a.signal});
-  if(!r.ok){let code=r.status;const err=Error('Google API returned '+code+'.');err.status=code;throw err;}
-  const payload=await r.json();return payload;
- }finally{clearTimeout(timer);if(controller===a)controller=null;}
-}
-async function makeFolder(path){let dir=run;for(const part of path.split('/'))dir=await dir.getDirectoryHandle(part,{create:true});return dir;}
-async function report(path,status,docs,pages,error){manifest.collections[path]={status,documents:docs,pages,...(error?{error}:{} )};manifest.documents=total;manifest.requests=requests;await save(run,'manifest.json',manifest);}
-async function exportList(path,collectIds=false){
- const dir=await makeFolder(path);let page=0,next='',count=0,ids=[];
- await report(path,'partial',0,0);
- try{do{ensure();if(total>=budget)throw Error('Selected document limit reached.');
-  const u=new URL(BASE+'/'+path.split('/').map(encodeURIComponent).join('/'));u.searchParams.set('pageSize',String(Math.min(200,budget-total)));if(next)u.searchParams.set('pageToken',next);
-  const response=await request(u.href);const docs=response.documents||[];
-  if(!Array.isArray(docs)||!docs.every(d=>typeof d.name==='string'&&d.name.startsWith('projects/'+PROJECT+'/databases/(default)/documents/'+path+'/')))throw Error('Unexpected Firestore response');
-  page++;await save(dir,'page-'+String(page).padStart(5,'0')+'.json',{collection:path,documents:docs});
-  if(collectIds)ids.push(...docs.map(d=>d.name.split('/').pop()));
-  total+=docs.length;count+=docs.length;next=response.nextPageToken||'';await report(path,next?'partial':'complete',count,page);log(path+' | '+count+' saved | '+total+' total | '+requests+' requests');
- }while(next);}catch(e){if(e.status===403){await report(path,'denied',count,page,e.message);manifest.hasDenied=true;return ids;}throw e;}return ids;
-}
-async function exportDoc(path){
- ensure();if(total>=budget)throw Error('Selected document limit reached.');
- const dir=await makeFolder(path.split('/').slice(0,-1).join('/'));const name=path.split('/').pop();
- try{const d=await request(BASE+'/'+path.split('/').map(encodeURIComponent).join('/'));if(d.name!=='projects/'+PROJECT+'/databases/(default)/documents/'+path)throw Error('Unexpected document response');await save(dir,'doc-'+name+'.json',d);total++;await report(path,'complete',1,1);}
- catch(e){if(e.status===404){await report(path,'not-found',0,0);return;}if(e.status===403){await report(path,'denied',0,0,e.message);manifest.hasDenied=true;return;}throw e;}
-}
-async function users(){if(!uidCache.has('users'))uidCache.set('users',await exportList('users',true));return uidCache.get('users');}
-async function userNested(mode){for(const uid of await users()){if(mode==='all'||mode==='results')for(const group of (mode==='all'?USER_LISTS:USER_LISTS.slice(0,4)))await exportList('users/'+uid+'/'+group);
- if(mode==='all')await exportDoc('users/'+uid+'/agreements/current');
- if(mode==='all'||mode==='reviews')for(let i=1;i<=12;i++)await exportDoc('users/'+uid+'/resultReviews/set_'+i);
-}}
-async function exportCollection(id){
- if(id==='users'){await userNested('all');return;}
- if(id==='usersProfilesOnly'){await users();return;}
- if(id==='userResultsOnly'){await userNested('results');return;}
- if(id==='userReviewsOnly'){await userNested('reviews');return;}
- if(exclude.has(id))return;
- if(id==='rankingSnapshots'){await exportDoc('rankingSnapshots/top20');await exportDoc('rankingSnapshots/liveV1');return;}
- if(id==='securitySettings'){await exportDoc('securitySettings/policy');return;}
- if(id==='securityActivity'){const ids=await exportList(id,true);for(const uid of ids){await exportList(id+'/'+uid+'/events');await exportDoc(id+'/'+uid+'/policyProof/current');}return;}
- if(id.split('/').length%2===0)await exportDoc(id);else await exportList(id);
-}
-async function pickFolder(){if(!authUser){log('Sign in with your admin Gmail first.');return false;}if(!window.showDirectoryPicker){log('Please use desktop Chrome or Edge for the private folder picker.');return false;}try{folder=await window.showDirectoryPicker({mode:'readwrite'});log('Private folder selected.');return true;}catch(e){log('Folder selection cancelled.');return false;}}
-$('folder').onclick=pickFolder;
-$('logout').onclick=async()=>{if(running)return;try{await signOut(auth);}finally{location.reload();}};
-$('newBackup').onclick=()=>location.reload();
-let zipHandle=null;
-$('downloadZip').onclick=async()=>{if(!zipHandle)return;const file=await zipHandle.getFile(),url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);};
-$('stop').onclick=()=>{stopped=true;if(controller)controller.abort();log('Stopping. No further reads.');};
-$('start').onclick=async()=>{
- if(running)return;let targets;try{ensure();targets=selectedTargets()}catch(e){log(e.message);return}
- budget=Number($('cap').value);maxRequests=Number($('requestCap').value);if(!authUser||!Number.isInteger(budget)||budget<1||budget>50000||!Number.isInteger(maxRequests)||maxRequests<1||maxRequests>50000){log('Sign in and enter valid limits.');return}
- if(!folder){if(!await pickFolder())return;}if(!confirm('Read-only backup may consume remaining Firestore quota. '+(targets===null?'All collections':targets.join(', '))+' — start now?'))return;
- running=true;$('start').disabled=true;$('folder').disabled=true;$('cap').disabled=true;$('scope').disabled=true;$('stop').disabled=false;$('google').disabled=true;$('requestCap').disabled=true;$('logout').disabled=true;
- try{
-  // Explicit timestamp (Nepal offset) plus monotonic clock; no delayed retries.
-  ensure();run=await folder.getDirectoryHandle('Dream-Japan-Backup-'+new Date().toISOString().replace(/[:.]/g,'-'),{create:true});
-  manifest={projectId:PROJECT,startedAt:new Date().toISOString(),status:'partial',documents:0,scope:targets===null?'all':'selected',selected:targets,collections:{},knownRulesScope:true,excluded:[...exclude],requests:0,hasDenied:false};await save(run,'manifest.json',manifest);
-  const order=targets===null?[...new Set(priority)].filter(x=>x&&!exclude.has(x)):targets;
-  for(const id of order)await exportCollection(id);
-  manifest.status=manifest.hasDenied?'partial-permission':'complete-known-scope';log('Finished known scope: '+total+' documents, '+requests+' requests.');
- }catch(e){log('STOPPED: '+(e.name==='AbortError'?'request cancelled by stop button or timeout':e.message)+' | '+total+' documents saved.');if(manifest){manifest.status='partial';manifest.stopReason=e.name==='AbortError'?'cancelled':e.message;}}
- finally{$('stop').disabled=true;try{await signOut(auth);}catch{}authUser=null;if(manifest&&run){manifest.finishedAt=new Date().toISOString();try{await save(run,'manifest.json',manifest)}catch{log('Could not update manifest; previous pages remain saved.')}try{log('Creating ZIP locally. No Firebase reads.');await createZip(run,folder,run.name+'.zip');zipHandle=await folder.getFileHandle(run.name+'.zip');$('downloadZip').hidden=false;log('ZIP saved: '+run.name+'.zip | '+manifest.status+' | '+total+' documents.');}catch(e){log('ZIP could not be completed: '+e.message+'. Saved JSON pages remain in the backup folder.');}}$('newBackup').hidden=false;log('Finished. ZIP saved to your selected folder when available. No automatic retries or restart.');}
-};
-</script></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8">
+ <!-- Google AdSense Verification -->
+ <meta name="google-adsense-account" content="ca-pub-2837846150797021">
+ <meta name="dream-japan-mode" content="live">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#173d53">
+ <title>JFT-Basic Mock Test Nepal | Dream Japan Japanese Practice</title>
+ <meta name="description" content="Prepare for the JFT-Basic exam with online mock tests from Dream Japan. Practice Japanese script and vocabulary, conversation and expression, listening comprehension and reading comprehension. Explore multiple mock test sets, track your progress and build exam confidence anytime, anywhere.">
+ <link rel="canonical" href="https://drpant.com.np/">
+ <meta property="og:type" content="website">
+ <meta property="og:site_name" content="Dream Japan Mock Test">
+ <meta property="og:title" content="JFT-Basic Mock Test Nepal | Dream Japan Japanese Practice">
+ <meta property="og:description" content="Prepare for the JFT-Basic exam with online mock tests from Dream Japan. Practice Japanese script and vocabulary, conversation and expression, listening comprehension and reading comprehension. Explore multiple mock test sets, track your progress and build exam confidence anytime, anywhere.">
+ <meta property="og:url" content="https://drpant.com.np/">
+ <meta property="og:image" content="https://drpant.com.np/icons/icon-512.png">
+ <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Dream Japan Mock Test","url":"https://drpant.com.np/","alternateName":"Dream Japan"}</script>
+ <meta name="mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-status-bar-style" content="default">
+ 
+ <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+ <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+ <link rel="manifest" href="./manifest.webmanifest">
+ <link rel="icon" href="./icons/icon-512.png" type="image/png">
+ <link rel="apple-touch-icon" href="./icons/icon-192.png">
+ <link rel="preload" as="image" href="./icons/icon-512.png">
+ <link rel="modulepreload" href="./script.js?v=6.7.33-furigana.1">
+ <link rel="stylesheet" href="./style.css?v=6.7.33-furigana.1">
+</head>
+<body>
+ <div id="startupLoader" class="startup-loader" role="status" aria-live="polite"><div class="startup-emblem"><img src="./icons/icon-512.png" alt="Dream Japan" width="112" height="112" fetchpriority="high"></div><p>Opening your learning space</p></div>
+ <div id="app"></div>
+ <div id="toast" class="toast" role="status" aria-live="polite"></div>
+ <div class="overlay" id="modal"></div>
+ <noscript><main><h1>Dream Japan JFT-Basic Mock Test Nepal</h1><p>Practice Japanese script and vocabulary, conversation and expression, listening comprehension and reading comprehension. Enable JavaScript to sign in, take mock tests and track your progress.</p><p><a href="./jft-basic-nepal.html">Read the JFT-Basic exam guide and try free practice questions.</a></p></main></noscript>
+ <script type="module">
+  import('./script.js?v=6.7.33-furigana.1').catch(error => {
+   console.error(error);document.getElementById("startupLoader")?.remove();
+   const box = document.createElement('div'); box.className='loading-screen';
+   const title=document.createElement('h2');title.textContent='Dream Japan could not start';
+   const text=document.createElement('p');text.textContent='Check your connection and reload. If the problem continues, contact the admin.';
+   const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='Reload';retry.onclick=()=>location.reload();
+   box.append(title,text,retry);document.getElementById('app').replaceChildren(box);
+  });
+ </script>
+</body>
+</html>

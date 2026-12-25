@@ -1,6 +1,6 @@
 /* ============================================================
    Dream Japan — JFT Mock Test (3-file SPA)
-   v6.7.21 — Matching student-facing admin preview
+   v6.7.33 — Furigana render-only integration (v6.7.31 live baseline)
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -104,7 +104,7 @@ const SET_NAMES = [
 
 const GROUPS = {
   jftoctnovset: {label:"October – November", first:1, names:SET_NAMES.map(set => set.name), leaderboard:"leaderboard"},
-  jftdecjanset: {label:"December – January", first:7, names:["SIFU","OKIMAS","KUTCHUSITA","KUROI","KHUDAMONO","JITENSYA"], leaderboard:"leaderboardDecJan"}
+  jftdecjanset: {label:"December – January", first:7, names:["SAIFU","OKIMAS","KUTCHUSITA","KUROI","KHUDAMONO","JITENSYA"], leaderboard:"leaderboardDecJan"}
 };
 const GROUP_IDS = Object.keys(GROUPS);
 const [OCT, DEC] = GROUP_IDS;
@@ -124,12 +124,16 @@ const groupSetIds = group => ALL_SET_IDS.filter(idx => groupFor(idx) === group);
 const catalogRef = () => doc(db, "appConfig", "mockTests");
 const bankRef = idx => doc(db, groupFor(idx), setKey(idx));
 let catalog = {legacySplit:false, sets:{}};
-const setMeta = idx => ({...defaultSets[idx], ...catalog.sets?.[setKey(idx)]});
+const setMeta = idx => {
+ const meta={...defaultSets[idx], ...catalog.sets?.[setKey(idx)]};
+ if(idx===7&&String(meta.name||"").trim().toUpperCase()==="SIFU")meta.name="SAIFU";
+ return meta;
+};
 const groupSets = group => groupSetIds(group).map(setMeta).sort((a, b) => a.order - b.order || a.number - b.number);
 const groupOptions = selected => GROUP_IDS.map(group =>
   `<option value="${group}" ${group === selected ? "selected" : ""}>${GROUPS[group].label}</option>`).join("");
 // Test visibility is a presentation preference; publication, access rules and saved attempts stay intact.
-function djTestModes(){return [[DEC,"December – January Mock Tests"],[OCT,"October – November Mock Tests"],["past","Past Mock Tests"],["random","Random Mock Tests"],["practice","Section Practice"],["ai","AI Mock Tests"],["guide","JFT-Basic Guide Book"],["leaderboard","Leaderboard (Quick Access)"]];}
+function djTestModes(){return [[DEC,"December – January Mock Tests"],[OCT,"October – November Mock Tests"],["past","Past Mock Tests"],["random","Random Mock Tests"],["practice","Section Practice"],["ai","AI Mock Tests"],["sample","Sample Mock Test"],["guide","JFT-Basic Guide Book"],["leaderboard","Leaderboard (Quick Access)"]];}
 // Visibility applies to learning screens for every account; admin management stays independent.
 function djIsTestShown(key,config=appConfig){const value=config.testVisibility?.[key];return typeof value==="boolean"?value:key!=="leaderboard";}
 function djOriginalShown(idx){return djIsTestShown(groupFor(idx))&&djIsTestShown("set_"+idx);}
@@ -244,19 +248,42 @@ async function djPersistedRead(domain,key,loader){
 }
 async function readCatalog(fresh = false) {
   const key=djContentKey("questions","catalog");
+  const actor=state.user?.uid,role=state.isAdmin;
+  if(!fresh&&djHydrateCatalogDisplay())return catalog;
   const next = await memoRead(fresh ? "catalog-server" : key, async () => {
-    if (!fresh&&!state.isAdmin) {
+    if (!fresh) {
       const cached = await publicCache(key,undefined,Infinity);
       if (cached) return cached;
+      const shared=await djReadSmallSummary("questions","catalog");
+      if(shared?.catalog)return shared.catalog;
     }
-    const shared=!fresh&&!state.isAdmin?await djReadSmallSummary("questions","catalog"):null;
-    const value = shared?.catalog || (await getDocFromServer(catalogRef())).data() || {legacySplit:false, sets:{}};
-    if (fresh) clearFastReads("catalog");
-    if(!state.isAdmin)void publicCache(key,djPublicOriginalCatalog(value));
-    return value;
-  }, 0);
+    return (await getDocFromServer(catalogRef())).data() || {legacySplit:false, sets:{}};
+  }, fresh?0:Infinity);
+  if(state.user?.uid!==actor||state.isAdmin!==role||key!==djContentKey("questions","catalog")){
+    if(fresh)throw Error("Question access changed. Try again.");
+    return catalog;
+  }
   catalog = next;
+  djSaveCatalogDisplay(key,next);
   return next;
+}
+let djCatalogDisplayKey="";
+function djHydrateCatalogDisplay(){
+ const key=djContentKey("questions","catalog");
+ if(djCatalogDisplayKey===key)return true;
+ let data=null;
+ try{const saved=JSON.parse(djLocalStorage.getItem("dj_official_catalog_display")||"null");if(saved?.key===key&&saved.data?.sets)data=saved.data;}catch{}
+ if(!data){
+  try{const entry=appConfig.publicContent?.questions;if(entry?.version===djContentVersion("questions")&&typeof entry.payload==="string")data=JSON.parse(entry.payload)?.catalog;}catch{}
+ }
+ if(!data?.sets)return false;
+ catalog=djPublicOriginalCatalog(data);djCatalogDisplayKey=key;return true;
+}
+function djSaveCatalogDisplay(key,data){
+ const safe=djPublicOriginalCatalog(data);
+ djCatalogDisplayKey=key;
+ try{const previous=JSON.parse(djLocalStorage.getItem("dj_official_catalog_display")||"null");if(previous?.key!==key||JSON.stringify(previous.data)!==JSON.stringify(safe))djLocalStorage.setItem("dj_official_catalog_display",JSON.stringify({key,data:safe}));}catch{}
+ void publicCache(key,safe);
 }
 
 function visibleSet(idx) {
@@ -459,7 +486,7 @@ function saveLocalAttempts(){if(!state.user)return;try{djLocalStorage.setItem("d
 const djResultsCacheMemory=new Map();
 function djResultsRecord(uid){
  let record=djResultsCacheMemory.get(uid)||null;
- try{const disk=JSON.parse(djLocalStorage.getItem(`${RESULTS_CACHE_KEY}_${uid}`)||"null");if(disk&&(!record||disk.ts>record.ts))record=disk;}catch{}
+ try{const disk=JSON.parse(djLocalStorage.getItem(`${RESULTS_CACHE_KEY}_${uid}`)||"null");if(disk&&(!record||(disk.updatedAt||disk.ts)>(record.updatedAt||record.ts)))record=disk;}catch{}
  return record;
 }
 function saveResultsCache(uid, results, preserveSyncTime=false) {
@@ -470,7 +497,7 @@ function saveResultsCache(uid, results, preserveSyncTime=false) {
    if(!old||!Number.isFinite(old.ts)||!Array.isArray(old.results))return;
    ts=old.ts;cacheVersion=Number(old.cacheVersion)||1;
  }
- const record={ts,cacheVersion,results:results.map(resultWithoutQuestions)};
+ const record={ts,updatedAt:Date.now(),cacheVersion,results:results.map(resultWithoutQuestions)};
  djResultsCacheMemory.set(uid,record);
  try{djLocalStorage.setItem(`${RESULTS_CACHE_KEY}_${uid}`,JSON.stringify(record));}catch{}
 }
@@ -1052,7 +1079,7 @@ function render() {
   if (state.user && !state.isAdmin && securityIsBlocked(state.profile)) {
     $("djNotifications")?.setAttribute("hidden","");$("installBanner")?.remove();
     root.innerHTML = securityBlockedHTML();
-    $("securityLogout").onclick = logout;
+    if ($("securityLogout")) $("securityLogout").onclick = logout;
     return;
   }
   if(state.user&&!djTestRouteShown(s)){
@@ -1191,6 +1218,7 @@ function renderHomeScreen() {
       ${djIsTestShown(DEC)?`<button type="button" class="home-series-button" id="upcomingMockButton"><span class="home-collection-icon">${homeIcon("calendar")}</span><span class="home-collection-copy"><strong>December – January Mock Test</strong><small>Latest official-pattern series</small></span><span class="home-collection-end">${seriesStatus(DEC)}<span class="home-collection-arrow">${homeIcon("arrow")}</span></span></button>`:""}
       ${djIsTestShown(OCT)?`<button type="button" class="home-series-button" data-go="sets"><span class="home-collection-icon">${homeIcon("book")}</span><span class="home-collection-copy"><strong>October – November Mock Test</strong><small>Full-length practice series</small></span><span class="home-collection-end">${seriesStatus(OCT)}<span class="home-collection-arrow">${homeIcon("arrow")}</span></span></button>`:""}
       ${djIsTestShown("past")?`<button type="button" class="home-series-button" data-go="past-sets"><span class="home-collection-icon">${homeIcon("layers")}</span><span class="home-collection-copy"><strong>Past Mock Tests</strong></span><span class="home-collection-end"><span class="home-status home-status-library">Explore sets</span><span class="home-collection-arrow">${homeIcon("arrow")}</span></span></button>`:""}
+      ${djIsTestShown("sample")?`<button type="button" class="home-series-button" data-open-jft-guide="mocks"><span class="home-collection-icon">${homeIcon("layers")}</span><span class="home-collection-copy"><strong>Sample Mock Test</strong><small>7 full-length practice tests</small></span><span class="home-collection-end"><span class="home-status home-status-library">7 sets</span><span class="home-collection-arrow">${homeIcon("arrow")}</span></span></button>`:""}
       ${djIsTestShown("guide")?`<button type="button" class="home-series-button" data-open-jft-guide><span class="home-collection-icon">${homeIcon("book")}</span><span class="home-collection-copy"><strong>JFT-Basic Guide Book</strong></span><span class="home-collection-end"><span class="home-status home-status-library">Study guide</span><span class="home-collection-arrow">${homeIcon("arrow")}</span></span></button>`:""}
     </div></section>
     <section class="home-progress-cta" aria-labelledby="homeProgressTitle"><div class="home-progress-mark">${homeIcon("chart")}</div><div class="home-progress-copy"><h3 id="homeProgressTitle">Your progress</h3><p>Results, weak areas &amp; tips.</p></div><button type="button" class="home-progress-button" id="homeProgressButton">View progress${homeIcon("arrow")}</button></section>
@@ -1233,6 +1261,7 @@ function renderPastSets(){
 
 function renderSets() {
   const group = studentGroup();
+  if(!djHydrateCatalogDisplay()&&!Object.keys(catalog.sets||{}).length)return topbarHTML()+'<main class="wrap page-space"><button class="btn btn-ghost btn-sm" data-go="home">← Back</button><h2>'+esc(GROUPS[group].label)+' Mock Tests</h2><p class="muted" role="status">Loading saved sets…</p></main>'+bottomNavHTML("tests");
   return `${topbarHTML()}<div class="wrap" style="padding-top:16px;padding-bottom:80px">
     <button class="btn btn-ghost btn-sm mb-2" data-go="home">← Back</button>
     <h2 class="mb-2">${GROUPS[group].label} Mock Tests</h2>
@@ -1266,10 +1295,59 @@ function passageHTML(value){
   if(color && CSS.supports("color",color))node.style.color=color;
  }}clean(template.content);return template.innerHTML;
 }
-// Plain questions display exactly as before; explicitly formatted HTML is allow-list sanitized.
+const djFuriganaPattern=/((?:[0-9０-９]+[かカケヶヵ箇])?[おご]?[\p{Script=Han}々〆ヶ0-9０-９]+)([ \t]*(?:\r?\n[ \t]*)?)(・?[ \t]*)(?:\(([ぁ-ゖァ-ヺー \t]+)\)|（([ぁ-ゖァ-ヺー \t]+)）)/gu;
+function djConvertFuriganaText(text){
+ let count=0;
+ const out=String(text).replace(djFuriganaPattern,(all,raw,space,dot,read1,read2,offset,whole)=>{
+   let reading=(read1||read2).replace(/[ \t]/g,"");
+   let base=raw,prefix="";
+   // An explicit counter-only reading must cover only the counter, not the numeral.
+   const counterOnly={
+      "円":["えん"],"時":["じ"],"分":["ふん","ぷん"],"秒":["びょう"],
+      "日":["にち","ひ"],"月":["がつ","げつ","つき"],"年":["ねん","とし"],
+      "階":["かい","がい"],"枚":["まい"],"冊":["さつ"],"本":["ほん","ぼん","ぽん"],
+      "人":["にん","ひと"],"個":["こ"],"台":["だい"],"回":["かい"],"番":["ばん"],
+      "番線":["ばんせん"],"週間":["しゅうかん"],"週間分":["しゅうかんぶん"],
+      "月分":["げつぶん"],"日分":["にちぶん","ひぶん"],"歳":["さい"],
+      "万":["まん"],"千":["せん"],"百":["ひゃく","びゃく","ぴゃく"],
+      "時間":["じかん"],"ヶ月":["かげつ"],"か月":["かげつ"],"カ月":["かげつ"],
+      "種類":["しゅるい"],"倍":["ばい"],"度":["ど"],"点":["てん"]
+   };
+   const numeric=base.match(/^([0-9０-９]+)(.+)$/u);
+   if(numeric && counterOnly[numeric[2]]?.includes(reading)){
+      prefix=numeric[1];base=numeric[2];
+   }
+
+   // A numeric-only or kana-only label is not a kanji reading.
+   if(!/[\p{Script=Han}々〆ヶ]/u.test(base))return all;
+   if(/^[おご]/u.test(base)&&!reading.startsWith(base[0])){prefix=base[0];base=base.slice(1);}
+   count++;
+   return prefix+"<ruby>"+base+"<rt>"+reading+"</rt></ruby>"+(dot.includes("・")?"・":"");
+ });
+ return {value:out,count};
+}
+function djConvertFuriganaMarkup(value){
+ let depth=0,count=0;
+ const parts=String(value).split(/(<(?:!--[\s\S]*?--|(?:[^>"']|"[^"]*"|'[^']*')*)>)/g);
+ const result=parts.map(part=>{
+   if(part.startsWith("<")&&part.endsWith(">")){
+     if(/^<ruby(?:\s|>)/i.test(part))depth++;
+     if(/^<\/ruby\s*>/i.test(part))depth=Math.max(0,depth-1);
+     return part;
+   }
+   if(depth)return part;
+   const c=djConvertFuriganaText(part);count+=c.count;return c.value;
+ }).join("");
+ return {value:result,count};
+}
+
+// Presentation only. Do not mutate stored questions, results, audio, cache or import data.
+function djFuriganaPlain(value){return djConvertFuriganaMarkup(esc(value)).value;}
+function djFuriganaPassage(value){return djConvertFuriganaMarkup(passageHTML(value)).value;}
+// Preserve the existing HTML allow-list; render Furigana only in the question display.
 function questionHTML(value){
  const text=String(value??"");
- return /<\/?[a-z][^>]*>/i.test(text)?passageHTML(text):esc(text);
+ return /<\/?[a-z][^>]*>/i.test(text)?djFuriganaPassage(text):djFuriganaPlain(text);
 }
 function questionActions(){const sourceExam=state.practice||state.exam;if(sourceExam?.sections[sourceExam.si]?.questions[sourceExam.qi]?.extraBankId)return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button></div>`;if(state.exam?.set?.idx>12)return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button></div>`;return `<div class="question-actions"><button type="button" class="question-tool" data-report>⚑ Report</button><button type="button" class="question-tool" data-bookmark="current">Bookmark</button></div>`;}
 function showPreparing(title,detail){modal(title,`<div class="preparing-panel" role="status" aria-live="polite"><div class="prep-orbit"><span><img class="app-brand-image" src="./icons/icon-512.png" alt="Dream Japan"></span></div><p>${esc(detail)}</p><div class="prep-track"><i></i></div><small>Please wait a moment</small></div>`,[]);}
@@ -1364,7 +1442,7 @@ function renderExam() {
   const optsHTML = q.o.slice(0, q.o[3] ? 4 : 3).map((t, i) => `
     <button class="opt ${q.sel === i ? "sel" : ""}" data-opt="${i}" aria-pressed="${q.sel===i}">
       <div class="opt-ltr">${"ABCD"[i]}</div>
-      <div class="opt-tx">${esc(t)}</div>
+      <div class="opt-tx">${djFuriganaPlain(t)}</div>
     </button>`).join("");
 
   return `<div class="exam-bar"><div class="exam-bar-inner">
@@ -1391,7 +1469,7 @@ function renderExam() {
         <span class="q-tag">${esc(sec.short)}</span>
       </div>
       <div class="q-text">${questionHTML(q.q)}</div>
-      ${q.p ? `<div class="passage">${passageHTML(q.p)}</div>` : ""}
+      ${q.p ? `<div class="passage">${djFuriganaPassage(q.p)}</div>` : ""}
       ${mediaHTML}
       <div class="opts" id="opts">${optsHTML}</div>${questionActions()}
     </div>
@@ -1414,6 +1492,23 @@ function djResultSectionPercentage(section){
  if(!items.length||items.some(x=>x.correctAns===undefined||x.correctAns===null))return null;
  return Math.round(items.filter(x=>x.yourAns!=null&&x.yourAns===x.correctAns).length/items.length*100);
 }
+function djAssessmentSheet({score,maxScore,reference,band,sections,name='',email='',note='',targetReached=null,metrics=[]}){
+ const e=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const levels=[{at:10,label:''},{at:145,label:'A1'},{at:175,label:'A2.1'},{at:200,label:'A2.2 (A2)'},{at:250,label:''}];
+ const pos=n=>Math.min(100,Math.max(0,(n-10)/240*100));
+ const names=[['文字と語彙','Script and Vocabulary'],['会話と表現','Conversation and Expression'],['聴解','Listening Comprehension'],['読解','Reading Comprehension']];
+ const ref=Number.isFinite(reference)?reference:null;
+ return `<section class="dj-assess-sheet" aria-label="Dream Japan Mock Test Result">
+ <header class="dj-assess-simple-header"><h2>Dream Japan Mock Test</h2>${name||email?`<div class="dj-assess-identity">${name?`<span><b>Name:</b> ${e(name)}</span>`:""}${email?`<span><b>Email:</b> ${e(email)}</span>`:""}</div>`:""}<h3 class="dj-assess-summary-heading">Result Summary</h3><div class="dj-assess-top-summary"><div><span>Score</span><strong>${e(score)}<small> / ${e(maxScore)}</small></strong></div><div><span>Assessment</span><strong>${e(band==="Below A1"?"* Below A1":band==="A2.2"?"A2.2 (A2)":band||"—")}</strong></div><div class="dj-assess-status ${targetReached===true?'is-pass':targetReached===false?'is-fail':''}"><span>Mock status</span><strong>${targetReached===true?'PASS':targetReached===false?'FAIL':'Not assessed'}</strong></div></div>${metrics.length?`<div class="dj-assess-metrics">${metrics.map(([label,value,tone])=>`<div><span>${e(label)}</span><strong class="${tone==='g'?'g':tone==='r'?'r':''}">${e(value)}</strong></div>`).join('')}</div>`:""}</header>
+ <section class="dj-assess-results">
+ <div class="dj-assess-summary"><div><div class="dj-assess-score-row"><div><b lang="ja">総合得点：</b><span>Total Score</span></div><strong>${e(score)}<small> / ${e(maxScore)}</small></strong></div><div class="dj-assess-score-row"><div><b lang="ja">判定結果：</b><span>Assessment Results</span></div><strong>${e(band==='Below A1'?'＊':band==='A2.2'?'A2.2 (A2)':band||'—')}</strong></div></div><div class="dj-assess-thresholds"><b>得点範囲：10–250</b><span>Official reference range</span><b>判定基準点　A1: 145, A2.1: 175, A2.2 (A2): 200</b><span>Reference thresholds</span>${targetReached!==null?`<small>${targetReached?'A2 target reached in this practice':'Below the practice target'}</small>`:''}</div></div>
+ ${ref!==null?`<div class="dj-assess-scale" role="img" aria-label="Practice reference score ${ref} of 250; reference thresholds 145, 175 and 200"><div class="dj-assess-gradient"></div>${levels.map(t=>`<i class="dj-assess-tick" style="left:${pos(t.at)}%"></i><span class="dj-assess-tick-label" style="left:${pos(t.at)}%">${t.at}<b>${t.label}</b></span>`).join('')}<div class="dj-assess-marker" style="left:${pos(ref)}%"><span>${ref}</span><i></i></div></div>`:''}
+ <h3 class="dj-assess-section-title" lang="ja">セクション毎の正答率：</h3><p class="dj-assess-section-subtitle">The percentage of correct answers for each section</p>
+ ${names.map(([jp,en],i)=>{const row=sections[i]||{},p=Number.isFinite(row.percent)?Math.max(0,Math.min(100,row.percent)):null;return `<div class="dj-assess-section"><div><b lang="ja">${jp}</b><span>${en}</span>${row.note?`<small>${e(row.note)}</small>`:''}</div><div class="dj-assess-section-bar" role="img" aria-label="${en}: ${p===null?'unavailable':p+' percent correct'}">${p===null?'<span class="dj-assess-na">—</span>':`<div class="dj-assess-section-marker" style="left:${p}%"><span>${p}%</span><i></i></div>`}</div></div>`}).join('')}
+ </section>
+ <p class="dj-assess-disclaimer">Practice score only; not an official JFT scaled score, assessment or certificate. ${e(note)} <a href="https://www.jpf.go.jp/jft-basic/e/about/" target="_blank" rel="noopener">Official score information</a>.</p>
+ </section>`;
+}
 function renderResult() {
   const r = loadResult();
   if (!r) return renderHomeScreen();
@@ -1424,30 +1519,8 @@ function renderResult() {
   const ref=djPracticeReference(r.score,maximum);
   return `${topbarHTML()}<div class="wrap dj-result-wrap" style="padding:16px 0 40px">
     ${history.state?.djParent==="start"||history.state?.djParent==="home"?'<button type="button" id="djResultBack" class="btn btn-ghost btn-sm mb-2">← Back</button>':""}
-    <section class="card dj-official-style-result">
-      <header class="dj-report-header"><div><span class="dj-report-kicker">DREAM JAPAN · JFT-BASIC</span><h2>Mock Test Result</h2><p>${r.setIdx<=12?`SET ${setNumber(r.setIdx)} · `:""}${esc(r.setName)}</p></div><span class="dj-report-tag">Practice only</span></header>
-      ${r.cloudSaved===false?`<p class="muted small">Saved on this browser. Cloud saving is pending.</p><button id="retryCloud" class="btn btn-ghost btn-sm">Retry cloud save</button>`:""}
-      <div class="dj-report-scoreline"><div><small>Total Score</small><strong>${Math.round(r.score)} <span>/ ${maximum}</span></strong></div><div><small>Assessment</small><strong class="dj-report-assessment ${pass?'is-pass':'is-below'}">${pass?'Target reached':'Below target'}</strong><span class="dj-report-target">Target: ${target} / ${maximum}</span></div></div>
-      ${ref?`<div class="dj-reference-label"><span>JFT score-range reference</span><b>Practice band: ${ref.band}</b></div>
-      <div class="dj-reference-scale" role="img" aria-label="Practice reference score ${ref.value} of 250; official reference range 10 to 250">
-        <div class="dj-reference-marker" style="left:${ref.marker}%"><span>${ref.value}</span></div>
-        <div class="dj-reference-bands"><i class="dj-ref-low"></i><i class="dj-ref-a1"></i><i class="dj-ref-a21"></i><i class="dj-ref-a22"></i></div>
-        <div class="dj-reference-ticks"><span style="left:0%">10</span><span style="left:56.25%">145</span><span style="left:68.75%">175</span><span style="left:79.1667%">200</span><span style="left:100%">250</span></div>
-      </div>
-      <div class="dj-reference-legend"><span><i class="dj-ref-low"></i>Below A1</span><span><i class="dj-ref-a1"></i>A1</span><span><i class="dj-ref-a21"></i>A2.1</span><span><i class="dj-ref-a22"></i>A2.2 (A2)</span></div>
-      ${ref.belowRange?'<p class="muted small">Your raw mock score is below the official reference scale of 10–250.</p>':''}${maximum!==250?'<p class="muted small">Reference bar normalizes this mock test to 250 points; the recorded score above is unchanged.</p>':''}`:""}
-      <p class="dj-report-disclaimer">Practice score only; not an official JFT scaled score, assessment or certificate.</p>
-      <h3 class="dj-report-sections-title">Percentage of Correct Answers by Section</h3>
-      <div class="dj-report-sections">${(r.sections||[]).map(s=>{const percent=djResultSectionPercentage(s);return `<div class="dj-report-section"><div><span>${esc(s.name)}</span><b>${percent===null?'—':percent+'%'}</b></div><div class="dj-report-section-track" role="img" aria-label="${esc(s.name)}: ${percent===null?'unavailable':percent+' percent correct'}"><i style="width:${percent??0}%"></i></div><div class="dj-report-section-axis"><span>0%</span><span>100%</span></div></div>`}).join("")}</div>
-    </section>
-    <section class="card dj-result-details mt-2"><h3>Practice Summary</h3><div class="result-stats">
-        <div><h4>Correct</h4><p class="g">${r.correct}</p></div>
-        <div><h4>Wrong</h4><p class="r">${r.wrong}</p></div>
-        <div><h4>Skipped</h4><p>${r.unanswered}</p></div>
-        <div><h4>Percent</h4><p>${pct}%</p></div>
-        <div><h4>Time used</h4><p>${audioClock(r.timeUsed)}</p></div>
-        <div><h4>Attempts</h4><p>${r.attemptCount || 1}</p></div>
-    </div></section>
+    ${djAssessmentSheet({score:Math.round(r.score),maxScore:maximum,reference:ref?.value,band:ref?.band,sections:(r.sections||[]).map(s=>({percent:djResultSectionPercentage(s)})),name:state.profile?.name||state.user?.displayName||"Student",email:state.user?.email||state.profile?.email||"",targetReached:pass,metrics:[["Correct",r.correct,"g"],["Wrong",r.wrong,"r"],["Skipped",r.unanswered],["Percent",pct+"%"],["Time used",audioClock(r.timeUsed)],["Attempts",r.attemptCount||1]],note:maximum!==250?"Reference scale normalized to 250 points.":ref?.belowRange?"Raw mock score below official reference range.":""})}
+    ${r.cloudSaved===false?`<p class="muted small">Saved on this browser. Cloud saving is pending.</p><button id="retryCloud" class="btn btn-ghost btn-sm">Retry cloud save</button>`:""}
     <div class="grid-2 mt-2">
       <button class="btn btn-ghost" data-review="all">All Answers</button>
       <button class="btn btn-ghost" data-review="wrong">Wrong Only</button>
@@ -1511,7 +1584,7 @@ function renderReview() {
         ${items.map(it => `
           <div class="card q-card mb-1" data-dj-set="${Number(r.setIdx)}" data-dj-question="${esc(SECTIONS.find(section=>section.short===s.short)?.key || "")}:${Number(it.idx)+1}" style="border-left:4px solid ${it.yourAns === it.correctAns ? "var(--green)" : "var(--red)"}">
             <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px">Q${it.idx + 1}${it.yourAns == null ? " · not answered" : ""}</div>
-            <div class="q-text">${questionHTML(it.q)}</div>${it.p ? `<div class="passage">${passageHTML(it.p)}</div>` : ""}
+            <div class="q-text">${questionHTML(it.q)}</div>${it.p ? `<div class="passage">${djFuriganaPassage(it.p)}</div>` : ""}
             ${it.img ? `<img src="${esc(it.img)}" loading="lazy" style="width:100%;border-radius:10px;margin-bottom:8px" onerror="this.style.display='none'">` : ""}
             ${it.au && !it.au.startsWith("tts:") ? nativeAudioMarkup(it.au) : ""}
             
@@ -1520,9 +1593,9 @@ function renderReview() {
               const isC = i === it.correctAns, isY = i === it.yourAns;
               const style = isC ? "background:#d1fae5;border-color:var(--green)" : (isY && !isC ? "background:#fee2e2;border-color:var(--red)" : "");
               return `<div style="padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-top:6px;font-size:12.5px;${style}">
-                ${"ABCD"[i]}. ${esc(txt)} ${isC ? " Correct" : ""} ${isY && !isC ? " Your answer" : ""}</div>`;
+                ${"ABCD"[i]}. ${djFuriganaPlain(txt)} ${isC ? " Correct" : ""} ${isY && !isC ? " Your answer" : ""}</div>`;
             }).join("")}
-            ${it.explanation ? `<p class="muted small mt-2">${esc(it.explanation)}</p>` : ""}
+            ${it.explanation ? `<p class="muted small mt-2">${djFuriganaPlain(it.explanation)}</p>` : ""}
           </div>`).join("")}`;
     }).join("")}
   </div>`;
@@ -1637,7 +1710,7 @@ function renderBookmarks() {
         </div>
         <div style="font-size:13.5px;line-height:1.5;margin-bottom:8px">${questionHTML(q.q)}</div>${previewMedia(q)}
         ${q.o.map((t, oi) => t ? `<div style="padding:7px 10px;font-size:12px;color:var(--muted);border-radius:6px;margin-top:4px;${oi === q.a ? "background:#d1fae5;color:#047857;font-weight:700" : ""}">
-          ${"ABCD"[oi]}. ${esc(t)} ${oi === q.a ? "" : ""}</div>` : "").join("")}
+          ${"ABCD"[oi]}. ${djFuriganaPlain(t)} ${oi === q.a ? "" : ""}</div>` : "").join("")}
       </div>`;
     }).join("")}
   </div>`;
@@ -1940,7 +2013,7 @@ function cachedCatalog(next) {
   clearFastReads("catalog","catalog-server","admin-catalog");
   loadedViews.delete(`${state.user?.uid}:catalog`);
   for (const key of fastReads.keys()) if (key.includes(":stat:statQuestions")) fastReads.delete(key);
-  void publicCache(djContentKey("questions","catalog"), next);
+  djSaveCatalogDisplay(djContentKey("questions","catalog"),next);
   questionCache.clear();
 }
 
@@ -2382,7 +2455,12 @@ async function finishExam() {
 
   const sessionSaved=saveResult(result),pendingSaved=djQueuePendingResult(state.user?.uid,result);
   if(!pendingSaved)toast("Keep this page open until cloud saving completes.","warn");
-  if (result.setIdx <= 12) state.results = latestBySet([result, ...state.results]);
+  if (result.setIdx <= 12) {
+    state.results = latestBySet([result, ...state.results, ...(loadResultsCache(submitUid,true)||[])]);
+    // Update the existing complete progress snapshot immediately. Do not turn
+    // an absent snapshot into a misleading partial cache.
+    saveResultsCache(submitUid, state.results, true);
+  }
   saveLocalAttempts();
   clearExamState();
   // The new attempt is already in state and browser storage; do not force a cloud refresh.
@@ -2839,7 +2917,7 @@ function renderPracticeScreen() {
   const optsHTML = q.o.slice(0, q.o[3] ? 4 : 3).map((t, i) => `
     <button class="opt ${q.sel === i ? "sel" : ""}" data-popt="${i}" aria-pressed="${q.sel===i}">
       <div class="opt-ltr">${"ABCD"[i]}</div>
-      <div class="opt-tx">${esc(t)}</div>
+      <div class="opt-tx">${djFuriganaPlain(t)}</div>
     </button>`).join("");
   const isLast = pr.qi === sec.questions.length - 1;
   root.innerHTML = `
@@ -2861,7 +2939,7 @@ function renderPracticeScreen() {
           <span class="q-tag">${esc(sec.short)}</span>
         </div>
         <div class="q-text">${questionHTML(q.q)}</div>
-        ${q.p ? `<div class="passage">${passageHTML(q.p)}</div>` : ""}
+        ${q.p ? `<div class="passage">${djFuriganaPassage(q.p)}</div>` : ""}
         ${mediaHTML}
         <div class="opts">${optsHTML}</div>${questionActions()}
       </div>
@@ -3941,11 +4019,11 @@ setInterval(djAdminConfigTick,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)djAdminConfigTick();});
 function djLoadSharedProgress(uid){
  if(!state.user||state.user.uid!==uid||state.exam||state.practice||!["home","profile"].includes(state.screen))return;
- const cached=loadResultsCache(uid),key=`${uid}:results`;
- const job=loadView("results",()=>cached?Promise.resolve(cached):memoRead("progress-results",()=>loadResults(uid),djCacheMs("progressMinutes")),rows=>{state.results=latestBySet([...rows,...state.results]);},djCacheMs("progressMinutes"));
- // Align view TTL to the actual persisted fetch, not the time a cached page was opened.
- if(cached)Promise.resolve(job).then(()=>{try{const record=djResultsRecord(uid),entry=loadedViews.get(key);if(entry&&!entry.pending&&record&&Number.isFinite(record.ts))entry.time=Math.min(entry.time,record.ts);}catch{}});
- return job;
+ // This read-only summary is not an access decision. Cached results (including
+ // a confirmed empty snapshot) remain usable until explicitly refreshed.
+ const cached=loadResultsCache(uid,true);
+ if(cached!==null){state.results=latestBySet([...cached,...state.results]);return Promise.resolve(cached);}
+ return loadView("results",()=>memoRead("progress-results",()=>loadResults(uid),djCacheMs("progressMinutes")),rows=>{state.results=latestBySet([...rows,...state.results]);},djCacheMs("progressMinutes"));
 }
 function loadRouteData() {
   if(!djTestRouteShown(state.screen))return;
@@ -4162,7 +4240,7 @@ async function handleAuthSession(user) {
   }
   state.isAdmin = user.email === ADMIN_EMAIL && user.emailVerified;
   if(state.isAdmin&&!deploymentReadOnly())void readAppConfig().then(()=>{updateInstallBanner();if(state.user?.uid===user.uid&&state.isAdmin&&["home","tests","sets","start","past-sets","ai-tests","practice","profile","leaderboard"].includes(state.screen)&&state.authoritativeProfile&&!state.exam&&!state.practice)render();if(state.screen==="leaderboard")loadRouteData();}).catch(()=>{});
-  state.results = latestBySet([...(loadResultsCache(user.uid) || []), ...readLocalAttempts(user.uid)]);
+  state.results = latestBySet([...(loadResultsCache(user.uid,true) || []), ...readLocalAttempts(user.uid)]);
   let redirectTarget;
   try { redirectTarget = djSessionStorage.getItem(REDIRECT_AFTER_KEY); djSessionStorage.removeItem(REDIRECT_AFTER_KEY); } catch {}
   if (redirectTarget?.startsWith("#/")) history.replaceState({}, "", redirectTarget);
@@ -4197,7 +4275,7 @@ async function handleAuthSession(user) {
       state.screen = "home";
       render();
       modal("Account Blocked", "<p>Your account is unavailable. Contact the administrator.</p>",
-        [{label:"Logout",cls:"btn-danger",onClick:logout,keepOpen:true}]);
+        []);
       return;
     }
     if (!state.isAdmin && state.screen === "home" && cached && ["home","login","signup"].includes(screen) && !params.next) {
@@ -4501,7 +4579,7 @@ async function openPayment(planId){
  }}]);
  $("copyEsewa").onclick=()=>copyText(appConfig.esewaNumber||"");$("copyEmail").onclick=()=>copyText(email);
 }
-function questionPreview(row){const q=buildSets([row])[row.set-1]?.sections.find(s=>s.key===row.section)?.questions[0];if(!q)return "Invalid question";return `<article class="q-card"><p class="muted">Set ${setNumber(row.set)} · ${esc(row.section)}</p><div class="q-text">${questionHTML(q.q)}</div>${q.p?`<div class="passage">${passageHTML(q.p)}</div>`:""}${previewMedia(q)}<div class="opts">${q.o.map((v,i)=>v?`<div class="opt ${i===q.a?"sel":""}"><div class="opt-ltr">${"ABCD"[i]}</div><div class="opt-tx">${esc(v)}</div></div>`:"").join("")}</div><p class="muted small">Admin answer: ${esc(row.answer)}</p>${q.explanation ? `<p class="small">${esc(q.explanation)}</p>` : ""}</article>`;}
+function questionPreview(row){const q=buildSets([row])[row.set-1]?.sections.find(s=>s.key===row.section)?.questions[0];if(!q)return "Invalid question";return `<article class="q-card"><p class="muted">Set ${setNumber(row.set)} · ${esc(row.section)}</p><div class="q-text">${questionHTML(q.q)}</div>${q.p?`<div class="passage">${djFuriganaPassage(q.p)}</div>`:""}${previewMedia(q)}<div class="opts">${q.o.map((v,i)=>v?`<div class="opt ${i===q.a?"sel":""}"><div class="opt-ltr">${"ABCD"[i]}</div><div class="opt-tx">${djFuriganaPlain(v)}</div></div>`:"").join("")}</div><p class="muted small">Admin answer: ${esc(row.answer)}</p>${q.explanation ? `<p class="small">${djFuriganaPlain(q.explanation)}</p>` : ""}</article>`;}
 function previewSet(){const rows=state._visibleQs||[];if(!rows.length)return toast("No questions to preview","warn");modal("Set preview",rows.map(questionPreview).join(""));bindMedia();}
 const MAX_BANK_BYTES = 700000;
 
@@ -4844,7 +4922,8 @@ function renderLearningSummary() {
 }
 async function openLearningProgress() {
   const uid = requireSession();
-  const local = loadResultsCache(uid) ? Promise.resolve(loadResultsCache(uid)) : memoRead("progress-results", () => loadResults(uid), djCacheMs("progressMinutes"));
+  const cached=loadResultsCache(uid,true);
+  const local = cached!==null ? Promise.resolve(cached) : memoRead("progress-results", () => loadResults(uid), djCacheMs("progressMinutes"));
   const rows = await local;
   if (state.user?.uid !== uid || state.screen !== "home") return;
   state.results = latestBySet([...rows,...state.results]);
@@ -5000,7 +5079,16 @@ function securityRefreshAccess(profile) {
   }
 }
 
-function securityBlockedHTML(){const until=securityCurrentUntil(state.profile),permanent=state.profile?.status==='blocked'||sparkPermanent(state.profile);return '<main class="wrap page-space"><section class="card"><h2>'+(permanent?'Account blocked':'Account temporarily restricted')+'</h2><p class="mt-2">'+esc(sparkReason(state.profile)||(permanent?experienceConfig.permanentReason:experienceConfig.temporaryReason))+'</p><p>'+(permanent?'Contact the administrator to restore access.':'Access resumes: '+securityWhen(until)+' (Asia/Kathmandu).<br>Remaining: <strong id="blockRemaining" class="dj-countdown">'+Math.max(0,Math.ceil((until-Date.now())/60000))+' minutes</strong>')+'</p><h3 class="mt-2">App rules</h3><div class="dj-rules">'+esc(experienceConfig.rules)+'</div><button class="btn btn-ghost mt-2" id="securityLogout">Logout</button></section></main>';}
+function djTemporaryRestrictionHTML(until,reason,rules){
+ const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
+ const remaining=Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m "+seconds%60+"s";
+ return `<main class="wrap dj-agreement-page"><section class="card dj-agreement dj-agreement-modern dj-restriction-card" aria-labelledby="djRestrictionTitle"><div class="dj-agreement-body"><div class="dj-agreement-logo-center"><img src="./icons/icon-192.png" width="60" height="60" alt="Dream Japan"></div><h2 id="djRestrictionTitle">Account Temporarily Restricted</h2><div class="dj-restriction-reason"><b>Reason:</b> ${esc(reason)}</div><div class="dj-restriction-timer"><span>Remaining time</span><strong id="blockRemaining" class="dj-countdown">${remaining}</strong><small>Access resumes: ${esc(securityWhen(until))} (Asia/Kathmandu)</small></div><h3 class="dj-agreement-rules-heading">Rules:</h3><div class="dj-rules dj-agreement-rules"><ul class="dj-agreement-point-list">${djAgreementRuleList(rules,true)}</ul></div></div></section></main>`;
+}
+function djPermanentBlockHTML(reason,rules){
+ return `<main class="wrap dj-agreement-page"><section class="card dj-agreement dj-agreement-modern dj-restriction-card" aria-labelledby="djRestrictionTitle"><div class="dj-agreement-body"><div class="dj-agreement-logo-center"><img src="./icons/icon-192.png" width="60" height="60" alt="Dream Japan"></div><h2 id="djRestrictionTitle">Account Blocked</h2><div class="dj-restriction-reason"><b>Reason:</b> ${esc(reason)}</div><p class="dj-restriction-block-note">Contact the administrator to restore access.</p><h3 class="dj-agreement-rules-heading">Rules:</h3><div class="dj-rules dj-agreement-rules"><ul class="dj-agreement-point-list">${djAgreementRuleList(rules,true)}</ul></div></div></section></main>`;
+}
+function securityBlockedHTML(){const until=securityCurrentUntil(state.profile),permanent=state.profile?.status==='blocked'||sparkPermanent(state.profile);const reason=sparkReason(state.profile)||(permanent?experienceConfig.permanentReason:experienceConfig.temporaryReason);return permanent?djPermanentBlockHTML(reason,experienceConfig.rules):djTemporaryRestrictionHTML(until,reason,experienceConfig.rules);}
+
 
 function securityRecord(kind, detail = "", capture) {
   if(deploymentReadOnly())return;
@@ -5835,21 +5923,39 @@ void djCheckInstalledApp();
 setInterval(updateRenewalNotice, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) updateRenewalNotice(); });
 /* Dream Japan v5 additions. Original official-set exam/payment flows remain in place. */
-const EXPERIENCE_DEFAULTS={rulesVersion:1,rules:"Respect other learners. Do not copy, record, share or sell test questions. Keep your account private. Browser capture signals may lead to a temporary restriction. Contact admin if a restriction is incorrect.",temporaryReason:"Your account is temporarily restricted because the security policy was triggered.",permanentReason:"Your account has been blocked by the administrator. Contact support for details.",captureReason:"Repeated possible screenshot signals were observed. Please follow the app rules.",warningMessage:"Please do not screenshot, copy or share test questions.",referralMessage:"Join Dream Japan using my referral code {code}. After your first verified premium purchase, we each receive NPR {amount} reward credit.",captureAutoBlock:false,captureAutoWarn:true,captureThresholds:[3,5,7],captureMinutes:[60,720,1440],customRules:[]};
+const EXPERIENCE_DEFAULTS={rulesVersion:1,rules:"I will use only one linked device/browser. I will not copy, share or sell questions or mock tests. I will keep my account private and never share it. I will not screenshot, record or download test materials.",temporaryReason:"Your account is temporarily restricted because the security policy was triggered.",permanentReason:"Your account has been blocked by the administrator. Contact support for details.",captureReason:"Repeated possible screenshot signals were observed. Please follow the app rules.",warningMessage:"Please do not screenshot, copy or share test questions.",referralMessage:"Join Dream Japan using my referral code {code}. After your first verified premium purchase, we each receive NPR {amount} reward credit.",captureAutoBlock:false,captureAutoWarn:true,captureThresholds:[3,5,7],captureMinutes:[60,720,1440],customRules:[]};
 let experienceConfig={...EXPERIENCE_DEFAULTS},experienceSession=null,ttsPlayback=null;
 const experienceCall=(name,data={})=>sparkCall(name,data);
 
 
 function resetExperienceSession(){for(const unsub of experienceSession?.stops||[])unsub();experienceSession=null;state.combinedLeaderboard=[];$("djNotifications")?.remove();$("installBanner")?.remove();}
+function djAgreementRuleList(rules,direct=false){
+ const raw=String(rules??"");
+ const oldDefault="Respect other learners. Do not copy, record, share or sell test questions. Keep your account private. Browser capture signals may lead to a temporary restriction. Contact admin if a restriction is incorrect.";
+ const displayRules=raw.trim()===oldDefault?EXPERIENCE_DEFAULTS.rules:raw;
+ const points=displayRules.split(/\r?\n+/).flatMap(line=>/^\s*(?:[-•*]|\d+[.)])\s+/.test(line)?[line]:line.replace(/([.!?।])\s+(?=[A-Z\u0900-\u097F])/g,"$1\n").split("\n")).map(line=>line.trim()).filter(point=>point&&!/^(?:[-•*]|\d+[.)])?\s*(?:Respect other learners|Browser capture signals may lead to a temporary restriction|Contact admin if a restriction is incorrect)\.?$/i.test(point));
+ const directives={"I will use only one linked device/browser.":"Use only one linked device/browser.","I will not copy, share or sell questions or mock tests.":"Do not copy, share or sell questions or mock tests.","I will keep my account private and never share it.":"Keep your account private. Do not share it.","I will not screenshot, record or download test materials.":"Do not screenshot, record or download test materials."};
+ return points.map(point=>`<li>${esc(direct?(directives[point]||point):point)}</li>`).join("");
+}
+function djAgreementMarkup(rules,version,checked=false,saving=false){
+ const ruleList=djAgreementRuleList(rules);
+ return `<main class="wrap dj-agreement-page"><section class="card dj-agreement dj-agreement-modern" aria-labelledby="djAgreementTitle">
+ <div class="dj-agreement-body"><div class="dj-agreement-logo-center"><img src="./icons/icon-192.png" width="68" height="68" alt="Dream Japan Mock Test"></div><h2 id="djAgreementTitle" class="dj-agreement-rules-heading">Rules:</h2>
+ <div class="dj-rules dj-agreement-rules" tabindex="0" aria-label="Student agreement rules"><ul class="dj-agreement-point-list">${ruleList}</ul></div>
+ <label class="dj-check dj-agreement-consent"><input type="checkbox" id="acceptAppRules" ${checked?'checked':''} ${saving?'disabled':''}><span><b>I understand and agree.</b></span></label>
+ <p id="agreementStatus" class="dj-agreement-status" role="status" aria-live="polite">${saving?'Saving your agreement…':''}</p>
+ <button class="btn btn-primary btn-block dj-agreement-continue" id="saveAppAgreement" ${!checked||saving?'disabled':''}>${saving?'Saving…':'Agree and continue →'}</button>
+ </div></section></main>`;
+}
 function experienceGate(root){
  if(!state.user||!state.profile||state.isAdmin)return false;
  if(state.authoritativeProfile&&experienceSession?.uid!==state.user.uid)void loadExperienceSession();
  const s=experienceSession;
  if(!state.authoritativeProfile||!s?.ready){if(!s?.error){root.innerHTML=renderLoading();return true;}root.innerHTML='<main class="wrap page-space"><section class="card"><div class="spinner" role="status" aria-label="Connecting"></div><h2>Welcome to Dream Japan</h2><p>'+esc(s?.error?'We could not connect. Please retry.':'Preparing your learning space…')+'</p><button class="btn btn-primary" id="retryRules">Retry</button><button class="btn btn-ghost" id="rulesLogout">Logout</button></section></main>';$('retryRules').onclick=async()=>{try{await freshProfile();state.authoritativeProfile=true;await loadExperienceSession(true);render();}catch(e){toast(e.message,'err');}};$('rulesLogout').onclick=logout;return true;}
  if(s.agreement?.version >= (experienceConfig.requiredRulesVersion||experienceConfig.rulesVersion))return false;
- root.innerHTML='<main class="wrap page-space"><section class="card dj-agreement"><h2>Welcome to Dream Japan</h2><p>Please read the app rules.</p><div class="dj-rules" tabindex="0">'+esc(experienceConfig.rules)+'</div><label class="dj-check"><input type="checkbox" id="acceptAppRules"> I agree to these rules.</label><button class="btn btn-primary btn-block" id="saveAppAgreement" disabled>Agree and continue</button><button class="btn btn-ghost" id="rulesLogout">Logout</button></section></main>';
- $('acceptAppRules').onchange=e=>$('saveAppAgreement').disabled=!e.target.checked;$('rulesLogout').onclick=logout;
- $('saveAppAgreement').onclick=async()=>{const version=experienceConfig.rulesVersion,b=$('saveAppAgreement');b.disabled=true;try{await setDoc(doc(db,'users',s.uid,'agreements','current'),{version,acceptedAt:serverTimestamp()});if(experienceSession!==s)return;s.agreement={version};render();}catch(e){toast(e.message,'err');b.disabled=false;}};return true;
+ root.innerHTML=djAgreementMarkup(experienceConfig.rules,experienceConfig.rulesVersion);
+ $('acceptAppRules').onchange=e=>$('saveAppAgreement').disabled=!e.target.checked;
+ $('saveAppAgreement').onclick=async()=>{const version=experienceConfig.rulesVersion,b=$('saveAppAgreement');b.disabled=true;b.textContent='Saving…';try{await setDoc(doc(db,'users',s.uid,'agreements','current'),{version,acceptedAt:serverTimestamp()});if(experienceSession!==s)return;s.agreement={version};render();}catch(e){toast(e.message,'err');b.disabled=false;b.textContent='Agree and continue →';}};return true;
 }
 function djStopLiveNotices(s){
  for(const stop of s?.liveNoticeStops||[])stop();
@@ -5940,7 +6046,7 @@ async function loadExperienceSession(retry=false){
   // Optional content is fetched on demand; security and agreement listeners remain live.
   s.optionalScreen=state.screen;void djRefreshOptionalExperience(s,true);
   const timer=setInterval(()=>{void djRefreshOptionalExperience(s);mountNotifications();mountHomeNotices();const b=$('blockRemaining');if(b){const seconds=Math.max(0,Math.ceil((securityCurrentUntil(state.profile)-Date.now())/1000));b.textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+seconds%60+'s';}},1000);s.stops.push(()=>clearInterval(timer));
-  const rankingTimer=setInterval(()=>{if(document.hidden||state.exam||state.practice)return;if(state.screen==="leaderboard")loadRouteData();if(["home","profile"].includes(state.screen)&&state.user&&!loadResultsCache(state.user.uid))void djLoadSharedProgress(state.user.uid);},60000);s.stops.push(()=>clearInterval(rankingTimer));
+  const rankingTimer=setInterval(()=>{if(document.hidden||state.exam||state.practice)return;if(state.screen==="leaderboard")loadRouteData();if(["home","profile"].includes(state.screen)&&state.user&&loadResultsCache(state.user.uid,true)===null)void djLoadSharedProgress(state.user.uid);},60000);s.stops.push(()=>clearInterval(rankingTimer));
   if(!state.exam&&!state.practice)render();
  }catch(e){ruleWatch.stop();if(experienceSession!==s)return;s.error=e.message;s.ready=false;render();}})();return s.pending;
 }
@@ -6496,9 +6602,9 @@ async function startPastMock(id){if(!djIsTestShown('past'))return toast('Past mo
 
 function extraCollection(kind){return kind==='ai'?{catalog:'aiTests',bank:'aiMockTests',prefix:'ai_'}:kind==='past'?{catalog:'pastTests',bank:'pastQuestionBanks',prefix:'past_'}:{catalog:'officialExtras',bank:'officialExtraBanks',prefix:'official_',group:kind==='officialOct'?OCT:kind==='officialDec'?DEC:null};}
 
-async function loadAdditionalOfficialSets(force=false){const s=experienceSession;if(!s||s.officialLoading||!force&&((s.officialLoaded&&s.officialVersion===djContentKey('questions','catalog:officialExtras'))||s.officialError))return;s.officialLoading=true;try{const key=djContentKey('questions','catalog:officialExtras'),cached=state.isAdmin?null:await publicCache(key,undefined,Infinity);const shared=!cached&&!state.isAdmin?await djReadSmallSummary('questions','officialExtras'):null;const record=cached||{data:shared?.officialExtras||(await getDocFromServer(doc(db,'appConfig','officialExtras'))).data()||{},savedAt:Date.now()};if(!cached&&!state.isAdmin)await publicCache(key,{...record,data:djPublicExtraCatalog(record.data)});const data=record.data;if(experienceSession!==s)return;s.official=canonicalExtraSets(data);s.officialLoaded=true;s.officialVersion=key;s.officialCheckedAt=record.savedAt;s.officialError='';}catch{s.officialError='Additional sets could not load. Tap Refresh.';}finally{s.officialLoading=false;if(experienceSession===s&&state.screen==='sets')mountAdditionalOfficialSets();}}
+async function loadAdditionalOfficialSets(force=false){const s=experienceSession;if(!s||s.officialLoading||!force&&((s.officialLoaded&&s.officialVersion===djContentKey('questions','catalog:officialExtras'))||s.officialError))return;s.officialLoading=true;try{const key=djContentKey('questions','catalog:officialExtras'),cached=force?null:await publicCache(key,undefined,Infinity);const shared=!cached&&!force?await djReadSmallSummary('questions','officialExtras'):null;const record=cached||{data:shared?.officialExtras||(await getDocFromServer(doc(db,'appConfig','officialExtras'))).data()||{},savedAt:Date.now()};if(!cached)await publicCache(key,{...record,data:djPublicExtraCatalog(record.data)});const data=djPublicExtraCatalog(record.data);if(experienceSession!==s||key!==djContentKey('questions','catalog:officialExtras'))return;s.official=canonicalExtraSets(data);s.officialLoaded=true;s.officialVersion=key;s.officialCheckedAt=record.savedAt;s.officialError='';}catch{s.officialError='Additional sets could not load. Please reopen the app.';}finally{s.officialLoading=false;if(experienceSession===s&&state.screen==='sets')mountAdditionalOfficialSets();}}
 
-function mountAdditionalOfficialSets(){if(state.screen!=='sets')return;const main=document.querySelector('#app > .wrap');if(!main)return;void loadAdditionalOfficialSets();let host=$('additionalOfficialSets');if(!host){host=document.createElement('section');host.id='additionalOfficialSets';main.append(host);}const sets=(experienceSession?.official||[]).filter(s=>s.group===studentGroup()&&s.isPublished);host.innerHTML=sets.map(s=>'<button type="button" class="set-card" data-extra-official="'+esc(s.id)+'"><span class="set-kana"><img class="app-brand-image" src="./icons/icon-512.png" alt="Dream Japan"></span><span class="set-info"><strong>'+esc(s.name)+'</strong><em>'+s.duration+' min · '+s.questionCount+' questions</em></span><span class="badge badge-info">'+(s.isPublished?(s.access==='free'?'Free':'Premium'):'Draft')+'</span></button>').join('')+(experienceSession?.officialError?'<p>'+esc(experienceSession.officialError)+'</p>':'')+'<button class="btn btn-ghost btn-sm" id="refreshOfficialExtras">Refresh additional sets</button>';host.querySelectorAll('[data-extra-official]').forEach(b=>b.onclick=()=>{modal('Official Mock Test','<p>The same section, timer and scoring rules apply.</p><label><input type="checkbox" id="agreeExtraOfficial"> I am ready to start.</label>',[{label:'Cancel',cls:'btn-ghost'},{label:'Start exam',keepOpen:true,onClick:()=>{if(!$('agreeExtraOfficial').checked)return toast('Confirm you are ready.','warn');void startAdditionalOfficial(b.dataset.extraOfficial);}}]);});$('refreshOfficialExtras').onclick=()=>loadAdditionalOfficialSets(true);}
+function mountAdditionalOfficialSets(){if(state.screen!=='sets')return;const main=document.querySelector('#app > .wrap');if(!main)return;void loadAdditionalOfficialSets();let host=$('additionalOfficialSets');if(!host){host=document.createElement('section');host.id='additionalOfficialSets';main.append(host);}const sets=(experienceSession?.official||[]).filter(s=>s.group===studentGroup()&&s.isPublished);host.innerHTML=sets.map(s=>'<button type="button" class="set-card" data-extra-official="'+esc(s.id)+'"><span class="set-kana"><img class="app-brand-image" src="./icons/icon-512.png" alt="Dream Japan"></span><span class="set-info"><strong>'+esc(s.name)+'</strong><em>'+s.duration+' min · '+s.questionCount+' questions</em></span><span class="badge badge-info">'+(s.isPublished?(s.access==='free'?'Free':'Premium'):'Draft')+'</span></button>').join('')+(experienceSession?.officialError?'<p>'+esc(experienceSession.officialError)+'</p>':'');host.querySelectorAll('[data-extra-official]').forEach(b=>b.onclick=()=>{modal('Official Mock Test','<p>The same section, timer and scoring rules apply.</p><label><input type="checkbox" id="agreeExtraOfficial"> I am ready to start.</label>',[{label:'Cancel',cls:'btn-ghost'},{label:'Start exam',keepOpen:true,onClick:()=>{if(!$('agreeExtraOfficial').checked)return toast('Confirm you are ready.','warn');void startAdditionalOfficial(b.dataset.extraOfficial);}}]);});}
 
 async function startAdditionalOfficial(id){if(!djIsTestShown(studentGroup()))return toast('This test is currently hidden.','warn');const uid=requireSession(),screen=state.screen;showPreparing('Official Mock Test','Preparing questions…');try{const set=await readExtraBank('official',id);if(state.user?.uid!==uid||state.screen!==screen)return;launchExtraExam(set);}catch(e){toast(e.message,'err');}finally{closeModal();}}
 
@@ -6661,7 +6767,7 @@ function syncPolicyEditors(form){if(form.elements.customRules.dataset.pending)th
 function bindHomeStatsRefresh(){
  const b=$('refreshHomeStats');if(!b)return;
  b.disabled=false;b.title="Refresh results from the cloud (normally uses saved results).";
- b.onclick=async()=>{const uid=requireSession(),generation=authGeneration;if(loadResultsCache(uid)&&!await confirmAction("Refresh results from the database? Use this if you attempted tests on another device."))return;if(state.user?.uid!==uid||authGeneration!==generation||state.screen!=="home")return;const inflight=fastReads.get(readScope("progress-results"));if(inflight?.pending)return;b.disabled=true;
+ b.onclick=async()=>{const uid=requireSession(),generation=authGeneration;if(loadResultsCache(uid,true)!==null&&!await confirmAction("Refresh results from the database? Use this if you attempted tests on another device."))return;if(state.user?.uid!==uid||authGeneration!==generation||state.screen!=="home")return;const inflight=fastReads.get(readScope("progress-results"));if(inflight?.pending)return;b.disabled=true;
  clearFastReads("progress-results","has-legacy");for(const key of [...fastReads.keys()])if(key.startsWith(readScope("latest:")))fastReads.delete(key);for(const key of [...loadedViews.keys()])if(key===uid+":results"||key.startsWith(uid+":start-result:"))loadedViews.delete(key);
  try{const rows=await memoRead("progress-results",()=>loadResults(uid),djCacheMs("progressMinutes"));if(state.user?.uid===uid&&authGeneration===generation){state.results=latestBySet([...rows,...state.results]);if(state.screen==="home")render();}}finally{if(b.isConnected)b.disabled=false;}
  };
@@ -6725,10 +6831,12 @@ document.addEventListener("click", event => {
   if (!button || event.defaultPrevented) return;
   event.preventDefault();
   if (!state.user) { navigate("login"); return; }
-  try { window.sessionStorage.setItem("dreamJapanGuideReturnUrl", location.href); } catch {}
+  const mode=button.getAttribute("data-open-jft-guide")==="mocks"?"sample":"guide";
+  if(!djIsTestShown(mode))return;
+  try { window.sessionStorage.setItem("dreamJapanGuideReturnUrl", location.href); window.sessionStorage.setItem("dreamJapanGuideIdentityOnce",JSON.stringify({at:Date.now(),name:state.profile?.name||state.user?.displayName||"",email:state.user?.email||state.profile?.email||""})); } catch {}
   stopAudio();
   void djLogMaterial("guidebook","jft-basic");
-  location.assign(new URL("./guidebook/", location.href).href);
+  location.assign(new URL(button.getAttribute("data-open-jft-guide")==="mocks" ? "./guidebook/#mocks" : "./guidebook/", location.href).href);
 });
 
 
@@ -7113,6 +7221,7 @@ function djPublicOriginalCatalog(data){
  const sets={};
  for(const idx of ALL_SET_IDS){
   const m={...defaultSets[idx],...data?.sets?.[setKey(idx)]};
+  if(idx===7&&String(m.name||"").trim().toUpperCase()==="SIFU")m.name="SAIFU";
   const row=djPublicSetMeta(setKey(idx),m);
   sets[setKey(idx)]=row?{...row,group:groupFor(idx),number:Number(m.number)||setNumber(idx),order:Number(m.order)||setNumber(idx),kana:djPublicText(m.kana,30),deleted:false}:
    {idx,group:groupFor(idx),isPublished:false,access:"premium",version:Number(m.version)||0,deleted:!!m.deleted};

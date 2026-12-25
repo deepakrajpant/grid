@@ -1276,3 +1276,166 @@ body:has(#installBanner) .dj-free-whatsapp{bottom:calc(216px + env(safe-area-ins
  .dj-profile-unified .dj-profile-status .badge{font-size:10px;line-height:1.25;padding:3px 7px}
  .dj-profile-unified .dj-profile-status .small{font-size:12px}
 }
+
+/* Install card before login, in normal flow so sign-in controls never get covered. */
+#djLoginInstallSlot:empty{display:none}
+#djLoginInstallSlot .dj-install.install-banner{position:static;inset:auto;transform:none;width:100%;max-width:none;margin:12px 0 16px;box-sizing:border-box;padding:12px;box-shadow:none;border:1px solid #ddd6ef;border-radius:14px;display:flex;align-items:center;gap:10px;text-align:left;background:#f9f7ff}
+#djLoginInstallSlot .dj-install strong{font-size:15px;line-height:1.25}
+#djLoginInstallSlot .dj-install p{font-size:12px;margin:4px 0 8px}
+#djLoginInstallSlot .dj-install-icon{width:44px;height:44px;min-width:44px}
+#djLoginInstallSlot .dj-install button{min-height:38px;font-size:12px;margin:2px 4px 2px 0;padding:7px 9px}
+
+/* Non-Chrome Android users only; no overlapping login or account controls. */
+.dj-open-chrome-row{display:flex;justify-content:flex-end;margin:0 0 8px}
+.dj-open-chrome-row .dj-open-chrome{display:inline-flex;align-items:center;min-height:38px;font-size:12px;font-weight:750;padding:6px 10px;border:1px solid #ddd6ef;border-radius:10px;text-decoration:none;color:#553495;background:#f8f5ff}
+
+#djLoginInstallHelpSlot:empty{display:none}
+#djLoginInstallHelpSlot:not(:empty){text-align:center;border-top:1px solid #e7e3ef;padding-top:10px;margin-top:8px}
+#djLoginInstallHelpSlot .dj-install-instruction{color:#625b79;font-size:12px;line-height:1.4;margin:0 0 4px}
+
+.dj-feedback-grid .dj-student-review{background:linear-gradient(145deg,#fff,#faf8ff);border:1px solid #e4dcf2}
+.dj-feedback-grid .dj-student-review .dj-review-name{display:block;margin:0 0 8px;color:#473783;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.dj-feedback-grid .dj-student-review .dj-review-text{margin:0 0 10px;line-height:1.65}
+.dj-feedback-grid .dj-student-review .dj-stars{color:#ad710b;font-size:19px;letter-spacing:2px;margin:7px 0 0;line-height:1.3}
+.dj-feedback-grid .dj-star-empty{color:#a4a3b6}
+
+/* Experience modal actions remain readable even on narrow mobile screens. */
+.modal-card:has(.dj-review-list) .modal-actions .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:center;min-height:44px;height:auto;padding:10px 12px;justify-content:center}
+@media(max-width:600px){.modal-card:has(.dj-review-list) .modal-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.modal-card:has(.dj-review-list) .modal-actions .btn{width:100%;font-size:14px}.modal-card:has(.dj-review-list) .modal-actions .btn-primary{grid-row:1}}
+
+
+/* Dream Japan practice result sheet; official-style reading layout, not a certificate. */
+.dj-assess-sheet{box-sizing:border-box;background:#fff;color:#111;border:2px solid #888;padding:clamp(12px,3vw,25px);max-width:850px;margin:0 auto 14px;border-radius:2px;font-family:Arial,"Noto Sans",sans-serif;font-size:14px;line-height:1.38;text-align:left}
+.dj-assess-sheet *{box-sizing:border-box}.dj-assess-sheet h2,.dj-assess-sheet h3,.dj-assess-sheet p{margin:0;color:#111}.dj-assess-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.dj-assess-brand{display:flex;flex-direction:column;font-size:21px;line-height:1.05;font-weight:900}.dj-assess-brand small{font-size:9px;letter-spacing:.07em;margin-top:4px}.dj-assess-logo{font-size:14px;font-weight:800;color:#234b64}.dj-assess-stamp{border:3px solid #d51b1b;padding:5px 12px;color:#d51b1b;white-space:nowrap;font-size:clamp(12px,2.4vw,20px);font-weight:800}.dj-assess-title{text-align:center;margin:20px 0 15px}.dj-assess-title h2{font-size:clamp(13px,2vw,20px);font-weight:800}.dj-assess-title h3{font-size:clamp(15px,2.5vw,23px);font-weight:700;margin-top:4px}
+.dj-assess-info{background:#e8e8e8;border:1px solid #d6d6d6;padding:12px 15px;margin:0 auto 10px;width:92%;box-shadow:0 2px 4px #0002}.dj-assess-info h3{font-size:19px;font-weight:800}.dj-assess-info p{font-weight:600;font-size:15px}.dj-assess-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 15px;margin-top:10px}.dj-assess-field{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}.dj-assess-field b{font-size:14px;font-weight:650}.dj-assess-field span{font-size:12px}.dj-assess-field strong{font-size:13px;color:#38434d;margin-top:3px}
+.dj-assess-results{border:2px solid #777;margin-top:17px;padding:12px 14px 17px}.dj-assess-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px}.dj-assess-score-row{display:flex;align-items:flex-start;gap:7px;margin-bottom:10px}.dj-assess-score-row>div{flex:1;min-width:0}.dj-assess-score-row b{display:block;font-size:16px}.dj-assess-score-row span,.dj-assess-thresholds span{display:block;font-size:11px}.dj-assess-score-row strong{font-size:clamp(16px,3vw,25px);white-space:nowrap;line-height:1.2;color:#000}.dj-assess-score-row small{font-size:10px;font-weight:500;color:#555}.dj-assess-thresholds b{display:block;font-size:12px;font-weight:600}.dj-assess-thresholds span{margin-bottom:7px}.dj-assess-thresholds small{display:block;font-size:11px;color:#31596a}
+.dj-assess-scale{position:relative;height:64px;margin:36px 10px 8px}.dj-assess-gradient{height:20px;border-top:4px solid #ddd;border-bottom:4px solid #ddd;background:linear-gradient(90deg,#ebd3d6,#df4282 56.25%,#ff941d 56.25%,#ffca0a 79.17%,#90c516);border-radius:2px}.dj-assess-tick{position:absolute;top:-2px;width:4px;height:24px;background:#111;transform:translateX(-50%)}.dj-assess-tick-label{position:absolute;top:27px;text-align:center;transform:translateX(-50%);font-size:12px;line-height:1.2;white-space:nowrap;color:#111}.dj-assess-tick-label b{display:block;font-size:11px;margin-top:3px}.dj-assess-marker{position:absolute;top:-24px;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;z-index:2;font-size:15px;font-weight:700;color:#111}.dj-assess-marker i,.dj-assess-section-marker i{display:block;width:20px;height:20px;background:#ed943d;border:4px solid #fff;outline:2px solid #999;border-radius:50%;box-shadow:0 0 1px #555}.dj-assess-marker i{margin-top:3px}
+.dj-assess-section-title{font-size:17px;font-weight:700;margin-top:18px!important}.dj-assess-section-subtitle{font-size:12px;margin:1px 0 13px!important}.dj-assess-section{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:12px;align-items:end;margin:17px 0 15px}.dj-assess-section b,.dj-assess-section span,.dj-assess-section small{display:block;color:#111}.dj-assess-section b{font-size:16px;font-weight:650}.dj-assess-section>div:first-child span{font-size:12px}.dj-assess-section small{font-size:10px;color:#855c27}.dj-assess-section-bar{height:16px;background:#d7d7d7;position:relative;margin:0 10px 5px 0}.dj-assess-section-marker{position:absolute;bottom:-1px;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;font-size:12px;font-weight:650;white-space:nowrap}.dj-assess-section-marker i{width:18px;height:18px}.dj-assess-na{font-size:11px;text-align:center}.dj-assess-sheet .dj-assess-disclaimer{font-size:11px;color:#555;line-height:1.5;margin-top:12px}.dj-assess-disclaimer a{color:#285a78;text-decoration:underline}
+@media(max-width:520px){.dj-assess-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}.dj-assess-info{width:100%;padding:10px}.dj-assess-results{padding:10px 8px}.dj-assess-summary{grid-template-columns:1fr;gap:3px}.dj-assess-score-row>div{flex:none;min-width:140px}.dj-assess-section{grid-template-columns:1fr;gap:7px;margin:14px 0 16px}.dj-assess-section-bar{margin:12px 10px 0 10px}.dj-assess-tick-label{font-size:10px}.dj-assess-tick-label b{font-size:9px}.dj-assess-logo{display:none}.dj-assess-title{margin:14px 0 12px}.dj-assess-scale{margin-inline:14px}}
+.dj-assess-simple-header{text-align:center;padding:7px 0 11px}.dj-assess-simple-header h2{font-size:clamp(19px,3.2vw,28px);font-weight:800;line-height:1.25}.dj-assess-simple-header+.dj-assess-results{margin-top:4px}
+
+/* Compact report: retain the original labels and tier markers, reduce blank space. */
+.dj-assess-sheet{padding:clamp(8px,2vw,15px);line-height:1.25;margin-bottom:9px}
+.dj-assess-simple-header{padding:2px 0 5px}.dj-assess-simple-header h2{font-size:clamp(17px,2.8vw,24px)}
+.dj-assess-identity{font-size:11px;display:flex;justify-content:center;flex-wrap:wrap;gap:3px 12px;margin:4px 0;overflow-wrap:anywhere}.dj-assess-identity span{color:#344255}.dj-assess-identity b{color:#111}
+.dj-assess-summary-heading{text-align:center;font-size:12px!important;font-weight:700;margin:3px 0 5px!important}
+.dj-assess-results{padding:8px 9px 7px;margin-top:4px}
+.dj-assess-summary{gap:7px}.dj-assess-score-row{gap:5px;margin-bottom:5px}.dj-assess-score-row b{font-size:14px}.dj-assess-score-row strong{font-size:20px}.dj-assess-score-row span,.dj-assess-thresholds span{font-size:10px}.dj-assess-thresholds b{font-size:11px}.dj-assess-thresholds span{margin-bottom:3px}
+.dj-assess-scale{height:54px;margin:29px 13px 2px}.dj-assess-gradient{height:15px;border-width:3px}.dj-assess-tick{height:18px;width:3px}.dj-assess-tick-label{top:21px;font-size:11px}.dj-assess-tick-label b{font-size:10px;margin-top:1px}.dj-assess-marker{top:-21px;font-size:13px}.dj-assess-marker i,.dj-assess-section-marker i{width:15px;height:15px;border:3px solid #fff}
+.dj-assess-section-title{font-size:14px;margin-top:9px!important}.dj-assess-section-subtitle{font-size:10px;margin:1px 0 5px!important}.dj-assess-section{margin:9px 0 8px;gap:9px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center}.dj-assess-section b{font-size:13px}.dj-assess-section>div:first-child span{font-size:11px}.dj-assess-section-bar{height:11px;margin:8px 9px 0 4px}.dj-assess-section-marker{font-size:10px;bottom:-2px}.dj-assess-sheet .dj-assess-disclaimer{font-size:9.5px;margin-top:6px}
+@media(max-width:520px){.dj-assess-summary{grid-template-columns:1fr;gap:2px}.dj-assess-summary>div:first-child{display:grid;grid-template-columns:1fr 1fr;gap:7px}.dj-assess-score-row{display:flex;flex-direction:column;gap:1px;margin:0 0 4px}.dj-assess-score-row>div{min-width:0}.dj-assess-score-row strong{font-size:18px}.dj-assess-thresholds{font-size:10px}.dj-assess-section{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:6px;margin:10px 0 9px}.dj-assess-section>div:first-child span{font-size:10px}.dj-assess-section-bar{margin:9px 9px 0 4px}.dj-assess-tick-label{font-size:9px}.dj-assess-tick-label b{font-size:8px}.dj-assess-scale{margin-inline:12px}}
+/* Student agreement: scoped to the first-login gate, no changes to policy text. */
+.dj-agreement-page{min-height:100dvh;padding:clamp(14px,4vw,38px) 0;display:flex;align-items:center;justify-content:center;width:min(680px,calc(100% - 24px));margin:auto}
+.dj-agreement-modern{width:100%;max-width:590px;margin:0;padding:0!important;background:#fff;border:1px solid #dce8ee;box-shadow:0 12px 35px #153e5616;border-radius:20px;overflow:hidden;color:#16364b}
+.dj-agreement-hero{padding:20px;display:flex;gap:13px;align-items:center;background:linear-gradient(120deg,#173d53,#266d7a);color:#fff}
+.dj-agreement-hero img{border-radius:13px;background:#fff;flex:0 0 54px;object-fit:contain}.dj-agreement-hero h2{font-size:clamp(17px,4vw,23px);margin:5px 0;line-height:1.2;color:#fff}.dj-agreement-hero p{font-size:12px;line-height:1.4;color:#e2f4f5;margin:0}.dj-agreement-kicker{font-size:10px;letter-spacing:.07em;font-weight:750;color:#cdeef2}
+.dj-agreement-body{padding:20px}.dj-agreement-label{display:flex;align-items:center;gap:11px;margin-bottom:10px}.dj-agreement-label h3{font-size:17px;color:#163d53;margin:0 0 3px}.dj-agreement-label p{font-size:12px;color:#536770;margin:0}.dj-agreement-shield{display:grid;place-items:center;background:#e4f6f0;border:1px solid #b6ded2;border-radius:12px;color:#157458;font-size:22px;font-weight:900;width:40px;height:40px;flex-shrink:0}
+.dj-agreement-modern .dj-agreement-rules{max-height:none;overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.64;font-size:14px;font-weight:500;background:#f7fafc;border:1px solid #dce7ed;border-left:4px solid #2c8792;border-radius:12px;padding:13px 15px;margin:10px 0;color:#193d53}
+.dj-agreement-note{font-size:12px;line-height:1.5;color:#4c616c;padding:9px 11px;background:#f2f8f9;border-radius:8px;margin-bottom:12px}
+.dj-agreement-modern .dj-agreement-consent{display:flex;gap:10px;align-items:center;background:#f8fcff;border:1px solid #bed7e2;padding:12px;border-radius:12px;margin:0 0 6px;cursor:pointer;color:#173d53}
+.dj-agreement-consent input{width:23px!important;height:23px!important;accent-color:#227e85;flex-shrink:0}.dj-agreement-consent span{display:flex;flex-direction:column;gap:3px}.dj-agreement-consent b{font-size:14px}.dj-agreement-consent small{font-size:11px;color:#576e7c;line-height:1.4}.dj-agreement-status{font-size:12px;color:#45616d;min-height:0;margin:3px 0}.dj-agreement-status:empty{display:none}
+.dj-agreement-continue{font-weight:800;margin-top:10px;min-height:46px}.dj-agreement-continue:disabled{opacity:.55}.dj-agreement-logout{margin-top:8px;min-height:44px}
+@media(max-width:480px){.dj-agreement-page{padding:12px 0}.dj-agreement-modern{border-radius:16px}.dj-agreement-hero{padding:15px;gap:10px}.dj-agreement-hero img{width:44px;height:44px;flex-basis:44px}.dj-agreement-body{padding:14px}.dj-agreement-modern .dj-agreement-rules{padding:11px;font-size:13px}.dj-agreement-note{font-size:11px}}
+.dj-agreement-modern .dj-agreement-rules{white-space:normal}
+.dj-agreement-point-list{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+.dj-agreement-point-list li{position:relative;padding-left:17px;overflow-wrap:anywhere;line-height:1.55}
+.dj-agreement-point-list li::before{content:"";position:absolute;left:0;top:.56em;width:7px;height:7px;border-radius:50%;background:#257b87}
+.dj-agreement-point-list li+li{border-top:1px solid #e3edf1;padding-top:8px}
+.dj-agreement-point-list li+li::before{top:calc(8px + .56em)}
+/* Brighter, high-contrast agreement preview. Single heading, numbered rules. */
+.dj-agreement-modern{border:1px solid #a7c8d8;box-shadow:0 18px 40px #173d5330;border-radius:22px}
+.dj-agreement-hero{background:linear-gradient(120deg,#152f53 0%,#2852a1 48%,#087e80 100%);padding:22px 20px;gap:14px;border-bottom:4px solid #36d4bd}
+.dj-agreement-hero h2{font-size:clamp(22px,5vw,29px);font-weight:850;margin-top:6px;color:#fff}.dj-agreement-kicker{font-size:11px;letter-spacing:.10em;color:#f1fcff;font-weight:800}.dj-agreement-rules-heading{font-size:17px;font-weight:800;color:#143c63;margin:0 0 9px}
+.dj-agreement-modern .dj-agreement-rules{background:transparent;border:0;padding:0;border-radius:0;box-shadow:none;margin:0 0 14px;font-size:14px;color:#142c43}
+.dj-agreement-point-list{counter-reset:djrule;gap:7px}
+.dj-agreement-point-list li,.dj-agreement-point-list li+li{counter-increment:djrule;position:relative;padding:11px 11px 11px 44px;border:1px solid #c3dce7;background:#eef8fc;border-radius:10px;line-height:1.55;font-weight:600}
+.dj-agreement-point-list li:nth-child(even){background:#f1f1ff;border-color:#d5d5f0}
+.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before{content:counter(djrule);position:absolute;top:10px;left:10px;width:24px;height:24px;background:#145d89;color:#fff;display:grid;place-items:center;border-radius:7px;font-size:12px;font-weight:850}
+.dj-agreement-point-list li:nth-child(even)::before{background:#4c4ba1}
+.dj-agreement-modern .dj-agreement-consent{background:#e9fff4;border:1.5px solid #3b9b77;color:#174f38;min-height:50px;padding:11px 12px}.dj-agreement-consent input{accent-color:#087755}
+.dj-agreement-modern .dj-agreement-continue{background:linear-gradient(110deg,#164d91,#087d70);color:#fff;border:0;box-shadow:0 5px 13px #184b8133;font-size:15px;min-height:47px}.dj-agreement-modern .dj-agreement-continue:disabled{opacity:.55;box-shadow:none}
+@media(max-width:480px){.dj-agreement-hero{padding:16px 14px;gap:11px}.dj-agreement-point-list li,.dj-agreement-point-list li+li{padding:9px 9px 9px 40px;font-size:13px}.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before{top:8px;left:8px;width:22px;height:22px}.dj-agreement-modern .dj-agreement-rules{padding:0}}
+/* Final minimal agreement style: no top hero, one quiet accent. */
+.dj-agreement-modern{max-width:510px;background:#fff;border:1px solid #c8d5dc;border-radius:15px;box-shadow:0 10px 30px #183e5219}
+.dj-agreement-body{padding:22px}
+.dj-agreement-rules-heading{text-align:center;color:#173d53;font-size:21px;font-weight:800;margin:0 0 14px}
+.dj-agreement-point-list{gap:8px}
+.dj-agreement-point-list li,.dj-agreement-point-list li+li,.dj-agreement-point-list li:nth-child(even){border:1px solid #dce5e9;background:#f7f9fa;color:#142f42;font-weight:550;line-height:1.55}
+.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before,.dj-agreement-point-list li:nth-child(even)::before{background:#24566b;border-radius:6px;color:#fff}
+.dj-agreement-modern .dj-agreement-consent{background:#f5f8f9;border:1px solid #c4d5dc;color:#173d53}.dj-agreement-consent input{accent-color:#24566b}
+.dj-agreement-modern .dj-agreement-continue{background:#173d53;color:#fff;box-shadow:none;border:1px solid #173d53}
+@media(max-width:480px){.dj-agreement-body{padding:15px}.dj-agreement-rules-heading{font-size:19px;margin-bottom:11px}}
+.dj-agreement-logo-center{display:flex;justify-content:center;margin:0 0 8px}
+.dj-agreement-logo-center img{width:68px;height:68px;object-fit:contain;border-radius:10px;display:block}
+.dj-agreement-modern .dj-agreement-consent b{font-size:13px;line-height:1.4}
+@media(max-width:480px){.dj-agreement-logo-center img{width:58px;height:58px}}
+/* Match the live Home palette: bright lavender surfaces, indigo CTA, one teal consent accent. */
+.dj-agreement-page{background:transparent}
+.dj-agreement-page::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,#f7f5ff 0%,#f9fbff 38%,#f5f8fc 100%)}
+.dj-agreement-modern{border:1px solid #dfd5fa;background:#fff;box-shadow:0 12px 32px #4a368b21}
+.dj-agreement-rules-heading{color:#392c69}
+.dj-agreement-point-list li,.dj-agreement-point-list li+li,.dj-agreement-point-list li:nth-child(even){background:#f5f1ff;border-color:#e4dcfa;color:#322a55}
+.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before,.dj-agreement-point-list li:nth-child(even)::before{background:#6745bc;color:#fff}
+.dj-agreement-modern .dj-agreement-consent{background:#e8faf7;border-color:#c0e8df;color:#175f57}
+.dj-agreement-consent input{accent-color:#177b73}
+.dj-agreement-modern .dj-agreement-continue{background:linear-gradient(132deg,#6245b1,#8060bd);border:1px solid #6245b1;color:#fff;box-shadow:0 4px 12px #4a368b21}
+/* Compact left-aligned rules with no unnecessary vertical height. */
+.dj-agreement-body{padding:16px}
+.dj-agreement-logo-center{margin-bottom:4px}
+.dj-agreement-logo-center img{width:60px;height:60px}
+.dj-agreement-rules-heading{text-align:left;font-size:18px;margin:0 0 7px}
+.dj-agreement-point-list{gap:5px}
+.dj-agreement-point-list li,.dj-agreement-point-list li+li,.dj-agreement-point-list li:nth-child(even){padding:7px 9px 7px 35px;font-size:13px;line-height:1.35;border-radius:8px}
+.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before,.dj-agreement-point-list li:nth-child(even)::before{width:19px;height:19px;top:7px;left:8px;border-radius:5px;font-size:11px}
+.dj-agreement-modern .dj-agreement-rules{margin-bottom:9px}
+.dj-agreement-modern .dj-agreement-consent{padding:7px 9px;min-height:40px;margin-bottom:3px}
+.dj-agreement-modern .dj-agreement-continue{margin-top:7px;min-height:43px}
+@media(max-width:480px){.dj-agreement-body{padding:12px}.dj-agreement-logo-center img{width:52px;height:52px}.dj-agreement-point-list li,.dj-agreement-point-list li+li,.dj-agreement-point-list li:nth-child(even){font-size:12px}}
+/* Native input semantics with a white box and black checkmark. */
+.dj-agreement-modern #acceptAppRules{appearance:none;-webkit-appearance:none;background:#fff;border:1.5px solid #8794aa;border-radius:4px;display:inline-block;flex:0 0 21px;width:21px!important;height:21px!important;margin:0;cursor:pointer}
+.dj-agreement-modern #acceptAppRules:checked{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10l4 4 8-9' fill='none' stroke='%23111' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px 18px no-repeat;border-color:#333}
+.dj-agreement-modern #acceptAppRules:focus-visible{outline:2px solid #6745bc;outline-offset:3px}
+@media(forced-colors:active){.dj-agreement-modern #acceptAppRules{appearance:auto;-webkit-appearance:auto}}
+/* Polished compact agreement, using the actual Dream Japan logo's pale pink/lavender palette. */
+.dj-agreement-modern{max-width:440px;border:1.5px solid #ddd1f7;border-radius:21px;background:linear-gradient(180deg,#fff 0%,#fffdff 100%);box-shadow:0 16px 38px #7653b526,0 3px 8px #513d7a0b}
+.dj-agreement-body{padding:18px}
+.dj-agreement-logo-center{margin:0 0 6px}
+.dj-agreement-logo-center img{width:65px;height:65px;border-radius:16px;box-shadow:0 5px 14px #a276ca36}
+.dj-agreement-rules-heading{font-size:19px;font-weight:850;color:#52348b;margin-bottom:9px}
+.dj-agreement-point-list{gap:6px}
+.dj-agreement-point-list li,.dj-agreement-point-list li+li,.dj-agreement-point-list li:nth-child(even){color:#33284c;background:#fff;border-color:#e6def4;border-radius:11px;padding:9px 10px 9px 37px;box-shadow:0 2px 5px #7357a80b;font-size:13px;line-height:1.4}
+.dj-agreement-point-list li::before,.dj-agreement-point-list li+li::before,.dj-agreement-point-list li:nth-child(even)::before{background:#eee5ff;color:#6745bc;border:1px solid #dccbfb;font-weight:850;top:8px;left:8px;width:21px;height:21px;border-radius:7px}
+.dj-agreement-modern .dj-agreement-consent{border-color:#ddd1f7;background:#f8f5ff;color:#392c69;border-radius:10px}
+.dj-agreement-modern .dj-agreement-continue{background:linear-gradient(120deg,#7651c1,#925fd1);border:1px solid #7651c1;box-shadow:0 5px 12px #7651c12e;border-radius:11px}
+.dj-agreement-modern .dj-agreement-continue:disabled{opacity:.68}
+@media(max-width:480px){.dj-agreement-body{padding:14px}.dj-agreement-logo-center img{width:58px;height:58px}}
+.dj-assess-top-summary{display:flex;justify-content:center;gap:7px;margin:3px auto 5px;max-width:330px}
+.dj-assess-top-summary>div{flex:1;min-width:0;border:1px solid #e0d8f7;background:#f5f1ff;border-radius:8px;padding:5px 9px;text-align:center;line-height:1.2}
+.dj-assess-top-summary span{display:block;font-size:10px;color:#62518a;font-weight:650}
+.dj-assess-top-summary strong{font-size:17px;color:#403489;font-weight:850;white-space:normal;overflow-wrap:anywhere}
+.dj-assess-top-summary small{font-size:11px;color:#6b5a92;font-weight:600}
+@media(max-width:400px){.dj-assess-top-summary strong{font-size:15px}.dj-assess-top-summary>div{padding:4px 6px}}
+.dj-assess-top-summary{max-width:460px}
+.dj-assess-top-summary .dj-assess-status.is-pass{background:#e8faf0;border-color:#b4dfc5}.dj-assess-top-summary .dj-assess-status.is-pass strong{color:#167a43}
+.dj-assess-top-summary .dj-assess-status.is-fail{background:#fff0f1;border-color:#f0c5ce}.dj-assess-top-summary .dj-assess-status.is-fail strong{color:#b52a42}
+.dj-assess-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:5px 0 4px;text-align:center}
+.dj-assess-metrics>div{border:1px solid #e4e0ee;background:#faf9fc;border-radius:6px;padding:4px;min-width:0}
+.dj-assess-metrics span,.dj-assess-metrics strong{display:block;overflow-wrap:anywhere}.dj-assess-metrics span{font-size:9px;color:#6d6481;font-weight:600}.dj-assess-metrics strong{font-size:13px;color:#392c69;font-weight:800}.dj-assess-metrics .g{color:#167a43}.dj-assess-metrics .r{color:#b52a42}
+@media(max-width:480px){.dj-assess-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.dj-assess-top-summary{gap:4px}.dj-assess-top-summary strong{font-size:13px}}
+/* Temporary restriction: same compact palette as the agreement, with a clearly visible timer. */
+.dj-restriction-card #djRestrictionTitle{font-size:clamp(17px,4vw,22px);line-height:1.2;text-align:center;color:#a03c55;font-weight:850;margin:4px 0 10px}
+.dj-restriction-reason{background:#fff2f3;border:1px solid #f0d2db;border-left:3px solid #c45d76;border-radius:9px;padding:9px 10px;color:#623443;font-size:13px;line-height:1.45;overflow-wrap:anywhere;margin-bottom:9px}
+.dj-restriction-timer{background:#f4efff;border:1px solid #ded2f7;border-radius:12px;padding:9px 10px;text-align:center;margin-bottom:11px}
+.dj-restriction-timer span,.dj-restriction-timer small{display:block;font-size:12px;color:#62527e;line-height:1.35}
+.dj-restriction-timer strong#blockRemaining{display:block;font-size:24px;color:#6245b1;font-weight:850;line-height:1.3;margin:2px 0;font-variant-numeric:tabular-nums}
+.dj-restriction-card .dj-agreement-rules{margin-bottom:0}
+.dj-restriction-block-note{margin:7px 0 11px;color:#6b4760;font-size:12px;line-height:1.45;text-align:center}
+
+/* Dream Japan: show existing kana annotations above their kanji. */
+.q-card ruby,.dj-question-html-preview ruby{ruby-position:over;white-space:nowrap}
+.q-card rt,.dj-question-html-preview rt{font-size:.56em;font-weight:600;line-height:1.15;color:#184b9d;text-align:center}
+.q-card .q-text,.q-card .passage,.q-card .opt-tx{line-height:1.85}
+.q-card .passage{background:linear-gradient(135deg,#f0f8ff,#eaf5ff 60%,#eefbf8);color:#15263c;border:1px solid #cce6f4;border-left:4px solid #526ad6;border-radius:14px;padding:12px 14px}
+.q-card .opt.sel{background:#eeeaff;border-color:#6844cb;box-shadow:inset 0 0 0 1px #6844cb}
+.q-card .opt.sel .opt-ltr{background:#6844cb;color:#fff}
+.q-card .opt.sel .opt-tx{color:#5140ad}
