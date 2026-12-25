@@ -1,6 +1,6 @@
 // Only the public shell. Never cache Firestore, profile, question, audio or result responses.
 const PREFIX='dream-japan-shell-'+encodeURIComponent(new URL('./',self.location.href).pathname)+'-';
-const CACHE=PREFIX+'v6.7.33-furigana.1';
+const CACHE=PREFIX+'v6.7.33-furigana.2';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(PREFIX)&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener('fetch',e=>{
