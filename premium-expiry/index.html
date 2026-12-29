@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Dream Japan | Premium Expiry Correction</title>
+<style>
+:root{color-scheme:light;--ink:#30264c;--mut:#6d6480;--accent:#7353b4;--line:#e6dff1;--bg:#f6f1fb;--green:#19734f;--red:#a62f43}*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(140deg,#fff0f7,#f5f0ff 60%,#edf9f6);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);min-height:100vh}main{max-width:1180px;margin:auto;padding:28px 18px 55px}header{display:flex;align-items:center;gap:16px;margin-bottom:18px}header img{width:50px;border-radius:12px}h1{font-size:27px;margin:0}h2{font-size:19px;margin:0 0 12px}p{margin:.5em 0}.muted{color:var(--mut);font-size:13px}.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;margin:15px 0;box-shadow:0 8px 30px #4b326608}.warning{padding:12px;background:#fff7e5;border:1px solid #ecd6a1;border-radius:12px;color:#7d4f13}.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.btn{font:inherit;font-weight:650;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:white;cursor:pointer}.btn.secondary{background:#eee9f8;color:var(--ink)}.btn.danger{background:#a63254}.btn:disabled{opacity:.4;cursor:not-allowed}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.choices label{border:1px solid var(--line);border-radius:13px;padding:14px;cursor:pointer;display:block}.choices strong{display:block;margin-bottom:4px}.choices input{accent-color:var(--accent)}.stats{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.stat{border-radius:10px;padding:8px 12px;background:#f5f1fb;font-weight:650}.scroll{overflow:auto;max-height:600px;border:1px solid var(--line);border-radius:12px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}th{position:sticky;top:0;background:#eee8f8;z-index:1}td.name{white-space:normal;min-width:190px}.pill{font-size:12px;font-weight:650;display:inline-block;border-radius:8px;padding:3px 7px;background:#f0ecf6}.ok{color:var(--green)}.bad{color:var(--red)}#message{white-space:pre-wrap;overflow-wrap:anywhere}input[type=file]{max-width:100%}progress{width:100%;height:16px;accent-color:var(--accent)}[hidden]{display:none!important}@media(max-width:700px){main{padding:15px 10px 30px}.choices{grid-template-columns:1fr}h1{font-size:22px}.panel{padding:14px}}
+</style>
+</head>
+<body><main>
+<header><img alt="" src="../icons/icon-192.png" onerror="this.remove()"><div><h1>Premium Expiry Correction</h1><div class="muted">Dream Japan · Admin-only utility · Nepal time (NPT)</div></div></header>
+<div class="warning"><b>Production database:</b> Grid and Main use the same Firebase project. Preview does not write anything. Apply changes live access for the selected accounts. Never upload the student CSV to GitHub; select the local file below.</div>
+<section class="panel"><h2>1. Admin sign-in</h2><div class="bar"><button class="btn" id="login" disabled>Continue with Google</button><button class="btn secondary" id="logout" disabled>Sign out</button><span id="authStatus" class="muted">Loading Firebase…</span></div></section>
+<section class="panel"><h2>2. Select CSV and expiry rule</h2><p>Use the exported student CSV with <b>Email, Name, Premium Start</b> columns. The original Premium Start has to match the current database record exactly.</p><input type="file" id="csv" accept=".csv,text/csv" disabled>
+<div class="choices">
+<label><input type="radio" name="mode" value="month" checked> <strong>Start date → 1 month</strong>Start + exactly 30 days (Dream Japan's day-based plan). A student who has not reached the full 30 days stays active until then.</label>
+<label><input type="radio" name="mode" value="today"> <strong>Start date → Today (expire now)</strong>Expiry becomes the current time at preview. Students whose expiry is already earlier are not extended.</label>
+</div><div class="bar"><button class="btn" id="preview" disabled>Preview / Check database</button><span class="muted" id="csvStatus">No CSV selected.</span></div></section>
+<section class="panel" id="review" hidden><h2>3. Review and select accounts</h2><div id="stats" class="stats"></div><p class="muted" id="previewInfo"></p><div class="bar"><button class="btn secondary" id="selectAll">Select all eligible</button><button class="btn secondary" id="selectNone">Clear selection</button><button class="btn secondary" id="backup" disabled>Download backup of selected</button></div><div class="scroll" style="margin-top:14px"><table><thead><tr><th>Select</th><th>Name / Email</th><th>Premium Start</th><th>Existing Expiry</th><th>Proposed Expiry</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">No start date, plan, student profile, result, device binding, or referral credit is changed. Current expiry must still match the preview before any update. A renewed, duplicated, missing or already-expired membership will be skipped safely.</p>
+<label><input id="confirm" type="checkbox" disabled> I have reviewed the selected students and understand Apply changes the live Dream Japan database.</label><div class="bar" style="margin-top:12px"><button class="btn danger" id="apply" disabled>Apply selected corrections</button><button class="btn secondary" id="report" disabled>Download result report</button></div><progress id="progress" value="0" max="1" hidden></progress></section>
+<section class="panel"><h2>Status</h2><p id="message" role="status" aria-live="polite">Sign in with the authorized Dream Japan admin Google account.</p></section>
+</main>
+<script id="core">
+// Standalone logic; no network activity in this block.
+const DJCore=(()=>{
+  const DAY=86400000, ADMIN='deepakrajpant978@gmail.com';
+  function csvParse(text){
+    text=String(text).replace(/^\uFEFF/,'');const rows=[];let row=[],v='',quoted=false;
+    for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'){if(text[i+1]==='"'){v+='"';i++;}else quoted=false;}else v+=ch;}
+    else if(ch==='"'&&v==='')quoted=true;else if(ch===','){row.push(v);v='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(v);if(row.some(x=>x.trim()))rows.push(row);row=[];v='';}else v+=ch;}
+    if(quoted)throw Error('Invalid CSV: unclosed quoted field.');
+    row.push(v);if(row.some(x=>x.trim()))rows.push(row);return rows;
+  }
+  function fromCSV(text){
+    const all=csvParse(text);if(all.length<2)throw Error('CSV is empty.');
+    const h=all.shift().map(x=>x.trim().toLowerCase());const e=h.indexOf('email'),n=h.indexOf('name'),s=h.indexOf('premium start');
+    if([e,n,s].some(x=>x<0))throw Error('Expected columns: Email, Name, Premium Start.');
+    if(all.length>500)throw Error('Maximum 500 records per CSV. Split the file first.');
+    const seen=new Set();
+    return all.map((r,i)=>{
+      if(r.length!==h.length)throw Error('Invalid column count at CSV row '+(i+2));
+      const email=(r[e]||'').trim(),name=(r[n]||'').trim(),raw=(r[s]||'').trim(),start=Date.parse(raw);
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^(?:\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2}))$/.test(raw)||!Number.isFinite(start)||start<=0)throw Error('Invalid email or Premium Start in CSV row '+(i+2));
+      const key=email.toLowerCase();if(seen.has(key))throw Error('Duplicate email in CSV row '+(i+2));seen.add(key);
+      return {email,name,start};
+    })
+  }
+  function millis(v){
+    if(v==null)return null;
+    if(typeof v.toDate==='function')return v.toDate().getTime();
+    if(v instanceof Date)return v.getTime();
+    if(typeof v==='object'&&Number.isFinite(v.seconds??v._seconds))return Math.trunc((v.seconds??v._seconds)*1000+(v.nanoseconds??v._nanoseconds??0)/1e6);
+    const t=typeof v==='number'?v:Date.parse(v);return Number.isFinite(t)?t:NaN;
+  }
+  function canonical(x){
+    if(x==null)return x===undefined?'__undefined__':null;
+    if(typeof x.toDate==='function'&&Number.isFinite(x.seconds))return ['timestamp',x.seconds,x.nanoseconds];
+    if(x instanceof Date)return ['date',x.toISOString()];
+    if(Array.isArray(x))return x.map(canonical);
+    if(typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));
+    return x;
+  }
+  function signature(u){return JSON.stringify(canonical({email:u.email,role:u.role,premium:u.premium,renewalNotes:u.renewalNotes}));}
+  function decision(record,docs,mode,now){
+    const base={...record,eligible:false};
+    if(docs.length!==1)return {...base,status:docs.length?'Duplicate email in database — skipped':'Not found — skipped'};
+    const {id,data:u}=docs[0];
+    if(u.email!==record.email||u.role!=='student'||u.email.toLowerCase()===ADMIN)return {...base,status:'Identity / role mismatch — skipped'};
+    if(!u.premium||typeof u.premium!=='object')return {...base,status:'No premium record — skipped'};
+    const start=millis(u.premium.start),old=millis(u.premium.expiry);
+    if(!Number.isFinite(start)||start!==record.start)return {...base,uid:id,old,status:'Start changed (possibly renewed) — skipped'};
+    if(start>now)return {...base,uid:id,old,status:'Start is in the future — skipped'};
+    const target=mode==='month'?start+30*DAY:mode==='today'?now:NaN;
+    const row={...base,uid:id,old,target,signature:signature(u),name:u.name||record.name};
+    if(!Number.isFinite(target)||target<start)return {...row,status:'Invalid target — skipped'};
+    if(old!==null&&!Number.isFinite(old))return {...row,status:'Invalid existing expiry — skipped'};
+    if(old===null){if(target>now)return {...row,status:'Missing expiry; would grant access — skipped'};return {...row,eligible:true,status:'Missing expiry → expired'};}
+    if(old===target)return {...row,status:'Already correct'};
+    if(old<=now)return {...row,status:'Already expired — skipped'};
+    if(old<target)return {...row,status:'Existing expiry earlier — not extended'};
+    return {...row,eligible:true,status:target<=now?'Will expire':'Will shorten (still active)'};
+  }
+  function validateCurrent(row,u,actor,now){
+    if(actor!==ADMIN||!u||u.role!=='student'||u.email!==row.email||u.email.toLowerCase()===ADMIN||!u.premium||millis(u.premium.start)!==row.start||signature(u)!==row.signature)throw Error('Membership changed since preview — skipped');
+    const old=millis(u.premium.expiry);
+    if(old!==null&&(!Number.isFinite(old)||old<=now||old<=row.target))throw Error('Already expired or no longer needs shortening — skipped');
+    if(old===null&&row.target>now)throw Error('Would grant access — skipped');
+    if(!Number.isFinite(row.target)||row.target<row.start)throw Error('Invalid expiry');
+    return true;
+  }
+  return {DAY,ADMIN,fromCSV,millis,decision,validateCurrent};
+})();
+</script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,setPersistence,browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+import { getFirestore,collection,query,where,getDocsFromServer,doc,runTransaction,Timestamp,serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+const cfg={apiKey:"AIzaSyD_JxMqTdYiW2DF8lgAlojh1quO32M0CuI",authDomain:"dream-japan-9cad8.firebaseapp.com",projectId:"dream-japan-9cad8",storageBucket:"dream-japan-9cad8.firebasestorage.app",messagingSenderId:"587561440248",appId:"1:587561440248:web:5a97ae4d2366e3b5583c0d"};
+const app=initializeApp(cfg,'dj-expiry-admin'),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id),mode=()=>document.querySelector('input[name=mode]:checked').value;
+const fmt=v=>Number.isFinite(v)?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kathmandu',dateStyle:'medium',timeStyle:'medium'}).format(new Date(v)):'—';
+const iso=v=>Number.isFinite(v)?new Date(v).toISOString():null;
+let csv=[],rows=[],chosen=new Set(),results=[],previewAt=0,previewMode='',authorized=false,busy=false,backupKey='';
+function status(s){$('message').textContent=s;}
+function key(){return [...chosen].sort().join('|');}
+function download(name,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function controls(){
+ $('login').disabled=busy||authorized;$('logout').disabled=busy||!authorized;$('csv').disabled=busy||!authorized;
+ $('preview').disabled=busy||!authorized||!csv.length;
+ document.querySelectorAll('input[name=mode]').forEach(x=>x.disabled=busy);
+ $('selectAll').disabled=busy||!authorized||!rows.some(r=>r.eligible);
+ $('selectNone').disabled=busy||!authorized||!chosen.size;
+ $('backup').disabled=busy||!authorized||!chosen.size;
+ $('confirm').disabled=busy||!authorized||!chosen.size||backupKey!==key();
+ $('apply').disabled=busy||!authorized||!chosen.size||backupKey!==key()||!$('confirm').checked;
+ $('report').disabled=busy||!results.length;
+}
+function invalidate(){rows=[];chosen.clear();backupKey='';results=[];previewAt=0;$('confirm').checked=false;$('review').hidden=true;$('rows').replaceChildren();$('progress').hidden=true;controls();}
+function selectionChange(){backupKey='';$('confirm').checked=false;draw();}
+function draw(){
+ $('rows').replaceChildren();const f=document.createDocumentFragment();
+ rows.forEach((r,i)=>{
+  const tr=document.createElement('tr'),td=document.createElement('td'),cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.has(i);cb.disabled=busy||!r.eligible||!!r.done;cb.addEventListener('change',()=>{cb.checked?chosen.add(i):chosen.delete(i);selectionChange();});td.append(cb);tr.append(td);
+  const vals=[r.name+'\n'+r.email,fmt(r.start),fmt(r.old),fmt(r.target),r.status];
+  vals.forEach((v,j)=>{const cell=document.createElement('td');cell.textContent=v;if(j===0){cell.className='name';cell.style.whiteSpace='pre-line'}if(j===4)cell.className=r.done||r.eligible?'ok':'muted';tr.append(cell);});
+  f.append(tr);
+ });$('rows').append(f);
+ $('stats').replaceChildren();for(const [label,count] of [['CSV',csv.length],['Eligible',rows.filter(r=>r.eligible&&!r.done).length],['Selected',chosen.size],['Updated',results.filter(r=>r.status==='updated').length]]){const x=document.createElement('span');x.className='stat';x.textContent=label+': '+count;$('stats').append(x);}
+ controls();
+}
+async function requireAdmin(){
+ const u=auth.currentUser;if(!u||u.email!==DJCore.ADMIN||!u.emailVerified)throw Error('Authorized admin Google account required.');
+ const token=await u.getIdTokenResult(true);
+ if(token.claims.email!==DJCore.ADMIN||token.claims.email_verified!==true||auth.currentUser?.uid!==u.uid)throw Error('Admin verification failed.');
+ return u;
+}
+try{await setPersistence(auth,browserSessionPersistence);}catch(e){status('Session storage unavailable. Try a normal browser window on the authorized website.');}
+onAuthStateChanged(auth,async u=>{
+ const old=authorized;authorized=false;
+ if(u&&u.email===DJCore.ADMIN&&u.emailVerified){try{await requireAdmin();authorized=true;$('authStatus').textContent='Verified admin · '+u.email;}catch(e){$('authStatus').textContent='Admin verification failed';status(e.message);}}
+ else if(u){$('authStatus').textContent='This account is not authorized';status('Sign in using the Dream Japan admin account.');await signOut(auth);}
+ else {$('authStatus').textContent='Not signed in';}
+ if(old&&!authorized){csv=[];$('csv').value='';$('csvStatus').textContent='No CSV selected.';invalidate();}
+ controls();
+});
+$('login').onclick=async()=>{busy=true;controls();try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await signInWithPopup(auth,p);await requireAdmin();authorized=true;status('Admin verified. Select the CSV file.');}catch(e){status('Login failed: '+e.message+'\nOpen this page on the authorized Grid GitHub Pages origin (not file://).');}finally{busy=false;controls();}};
+$('logout').onclick=async()=>{await signOut(auth);authorized=false;csv=[];$('csv').value='';$('csvStatus').textContent='No CSV selected.';invalidate();status('Signed out.');};
+$('csv').onchange=async e=>{invalidate();csv=[];try{const file=e.target.files[0];if(!file)return;if(file.size>1024*1024)throw Error('CSV file is too large.');csv=DJCore.fromCSV(await file.text());$('csvStatus').textContent=csv.length+' unique students loaded. CSV remains in this browser.';status('Click Preview to compare the live expiry dates.');}catch(err){$('csvStatus').textContent='CSV not loaded';status(err.message);}finally{controls();}};
+document.querySelectorAll('input[name=mode]').forEach(x=>x.onchange=()=>{invalidate();status('Expiry rule changed. Run a fresh preview.');});
+$('preview').onclick=async()=>{
+ busy=true;invalidate();controls();status('Reading only the listed email addresses from Firebase…');
+ try{
+   const u=await requireAdmin(),selectedMode=mode(),found=new Map();
+   // Chunked exact email queries; no full student-collection scan.
+   for(let i=0;i<csv.length;i+=25){
+     const emails=csv.slice(i,i+25).map(r=>r.email);
+     const snap=await getDocsFromServer(query(collection(db,'users'),where('email','in',emails)));
+     if(auth.currentUser?.uid!==u.uid)throw Error('Admin session changed.');
+     for(const d of snap.docs){const data=d.data(),email=data.email;if(!found.has(email))found.set(email,[]);found.get(email).push({id:d.id,data});}
+   }
+   previewAt=Date.now();previewMode=selectedMode;
+   rows=csv.map(r=>DJCore.decision(r,found.get(r.email)||[],previewMode,previewAt));
+   $('review').hidden=false;$('previewInfo').textContent='Preview at '+fmt(previewAt)+' NPT • '+(previewMode==='month'?'Start + 30 days':'Expire now')+' • Select individual accounts or all eligible. No changes made.';
+   status('Preview complete. Review the dates first, then select students.');draw();
+ }catch(e){status('Preview failed: '+e.message);invalidate();}finally{busy=false;draw();}
+};
+$('selectAll').onclick=()=>{chosen=new Set(rows.map((r,i)=>r.eligible&&!r.done?i:-1).filter(i=>i>=0));selectionChange();};
+$('selectNone').onclick=()=>{chosen.clear();selectionChange();};
+$('backup').onclick=()=>{
+ const selected=[...chosen].map(i=>rows[i]);if(!selected.length)return;
+ download('dream-japan-expiry-backup-'+new Date(previewAt).toISOString().slice(0,10)+'.json',{project:cfg.projectId,mode:previewMode,previewAt:iso(previewAt),students:selected.map(r=>({uid:r.uid,email:r.email,premiumStart:iso(r.start),previousExpiry:iso(r.old),proposedExpiry:iso(r.target)}))});
+ backupKey=key();$('confirm').checked=false;controls();status('Backup download started. Review it, then tick confirmation and Apply.');
+};
+$('confirm').onchange=controls;
+$('report').onclick=()=>download('dream-japan-expiry-result.json',{mode:previewMode,previewAt:iso(previewAt),results});
+$('apply').onclick=async()=>{
+ if(!authorized||busy||!chosen.size||backupKey!==key()||!$('confirm').checked)return;
+ if(Date.now()-previewAt>15*60000){status('Preview is older than 15 minutes. Run Preview again.');invalidate();return;}
+ const indexes=[...chosen];if(!window.confirm('LIVE DATABASE: Apply '+indexes.length+' selected expiry corrections? Only premium.expiry is changed.'))return;
+ busy=true;controls();$('progress').hidden=false;$('progress').max=indexes.length;$('progress').value=0;
+ try{
+   const admin=await requireAdmin();results=[];
+   // Each transaction atomically writes one expiry and a private audit log.
+   // Verify the membership again; no accidental shortening of a renewed plan.
+   for(const i of indexes){
+     const row=rows[i];status('Updating '+(results.length+1)+' / '+indexes.length+'…');
+     try{
+       if(auth.currentUser?.uid!==admin.uid)throw Error('Admin session changed.');
+       const ref=doc(db,'users',row.uid),audit=doc(collection(db,'adminAuditLogs'));
+       await runTransaction(db,async tx=>{
+         const snap=await tx.get(ref);if(!snap.exists())throw Error('Student no longer exists.');
+         const current=snap.data();DJCore.validateCurrent(row,current,admin.email,Date.now());
+         tx.update(ref,{'premium.expiry':Timestamp.fromMillis(row.target)});
+         tx.set(audit,{admin:admin.uid,uid:row.uid,action:'correctPremiumExpiry',studentName:String(current.name||'').slice(0,120),studentEmail:row.email,previousPremium:current.premium,previousExpiry:current.premium.expiry??null,newExpiry:Timestamp.fromMillis(row.target),mode:previewMode,createdAt:serverTimestamp()});
+       });
+       row.status='Updated • '+(row.target<=Date.now()?'Expired':'Active until new expiry');row.done=true;row.eligible=false;
+       results.push({email:row.email,uid:row.uid,status:'updated',previousExpiry:iso(row.old),newExpiry:iso(row.target)});
+     }catch(e){row.status='Not updated: '+e.message;row.eligible=false;results.push({email:row.email,uid:row.uid,status:'not updated',error:e.message,previousExpiry:iso(row.old),proposedExpiry:iso(row.target)});}
+     chosen.delete(i);$('progress').value=results.length;draw();
+   }
+   status('Done. '+results.filter(r=>r.status==='updated').length+' updated, '+results.filter(r=>r.status!=='updated').length+' not updated. Download the result report. Students may need to refresh/sign in again to see the new expiry.');
+ }catch(e){status('Apply stopped: '+e.message);}finally{busy=false;backupKey='';$('confirm').checked=false;draw();}
+};
+controls();
+</script>
+</body>
+</html>
