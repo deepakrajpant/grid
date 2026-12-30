@@ -2,14 +2,14 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const root=path.resolve(__dirname,'..'),dist=path.join(root,'dist');fs.mkdirSync(dist,{recursive:true});
 const native=path.join(__dirname,'vendor/package/esbuild.exe');
 let command,args;
-if(fs.existsSync(native)){command=native;args=[];}else{command=process.execPath;args=[require.resolve('esbuild/bin/esbuild')];}
+if(process.platform==='win32'&&fs.existsSync(native)){command=native;args=[];}else if(process.platform==='win32'){command=process.execPath;args=[require.resolve('esbuild/bin/esbuild')];}else{command=require.resolve('esbuild/bin/esbuild');args=[];}
 args.push('script.js','style.css','modules/accessibility.css','--bundle','--splitting','--format=esm','--minify','--target=es2022','--external:https://*','--entry-names=assets/[name]-[hash]','--chunk-names=assets/chunk-[hash]','--outdir=dist','--metafile=dist/build-meta.json');
-const result=spawnSync(command,args,{cwd:root,windowsHide:true,encoding:'utf8'});if(result.status!==0)throw Error(result.stderr||'Build failed');
+const result=spawnSync(command,args,{cwd:root,windowsHide:true,encoding:'utf8'});if(result.error)throw result.error;if(result.status!==0)throw Error(result.stderr||'Build failed');
 const meta=JSON.parse(fs.readFileSync(path.join(dist,'build-meta.json'),'utf8')),outputs=Object.keys(meta.outputs).filter(n=>/\.(js|css)$/.test(n));
 const entry=name=>{const output=outputs.find(n=>meta.outputs[n].entryPoint===name);if(!output)throw Error('Entry missing: '+name);return './'+output.replace(/^dist\//,'');};
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8').replaceAll('./script.js?v=6.7.0',entry('script.js')).replaceAll('./style.css?v=6.7.0',entry('style.css')).replaceAll('./modules/accessibility.css?v=6.7.0',entry('modules/accessibility.css'));
 fs.writeFileSync(path.join(dist,'index.html'),html);
-for(const name of ['manifest.webmanifest','icons','audio','photos'])fs.cpSync(path.join(root,name),path.join(dist,name),{recursive:true});
+for(const name of ['manifest.webmanifest','icons','audio','photos']){const src=path.join(root,name);if((name==='audio'||name==='photos')&&!fs.existsSync(src)){console.warn('Optional asset directory missing: '+name);continue;}fs.cpSync(src,path.join(dist,name),{recursive:true});}
 let worker=fs.readFileSync(path.join(root,'sw.js'),'utf8');
 const files=['index.html',...outputs.map(n=>n.replace(/^dist\//,'')),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 worker=worker.replace(/^const FILES=.*;$/m,'const FILES='+JSON.stringify(files)+';');fs.writeFileSync(path.join(dist,'sw.js'),worker);
