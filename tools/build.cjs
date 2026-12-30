@@ -9,7 +9,7 @@ const meta=JSON.parse(fs.readFileSync(path.join(dist,'build-meta.json'),'utf8'))
 const entry=name=>{const output=outputs.find(n=>meta.outputs[n].entryPoint===name);if(!output)throw Error('Entry missing: '+name);return './'+output.replace(/^dist\//,'');};
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8').replaceAll('./script.js?v=6.7.0',entry('script.js')).replaceAll('./style.css?v=6.7.0',entry('style.css')).replaceAll('./modules/accessibility.css?v=6.7.0',entry('modules/accessibility.css'));
 fs.writeFileSync(path.join(dist,'index.html'),html);
-for(const name of ['manifest.webmanifest','icons','audio','photos'])fs.cpSync(path.join(root,name),path.join(dist,name),{recursive:true});
+for(const name of ['manifest.webmanifest','icons','audio','photos']){const src=path.join(root,name);if((name==='audio'||name==='photos')&&!fs.existsSync(src)){console.warn('Optional asset directory missing: '+name);continue;}fs.cpSync(src,path.join(dist,name),{recursive:true});}
 let worker=fs.readFileSync(path.join(root,'sw.js'),'utf8');
 const files=['index.html',...outputs.map(n=>n.replace(/^dist\//,'')),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 worker=worker.replace(/^const FILES=.*;$/m,'const FILES='+JSON.stringify(files)+';');fs.writeFileSync(path.join(dist,'sw.js'),worker);
